@@ -2897,13 +2897,13 @@ request, are not added to the in-progress repository, and are not counted in `Ca
 
 === camel-aws2-s3 - missing or blank key and bucket errors
 
-[.upgrade-impact-behavior]#Behavior change#
+[.upgrade-impact-breaking]#Breaking#
 
-An empty or blank `keyName` or `bucketName` option, or a Simple expression in one of them that evaluates to an empty or
-blank string, now fails the exchange with an `IllegalArgumentException` before any request is sent to S3. Before, the
-value passed the null check and was sent to the AWS SDK, where S3 rejected it with an `S3Exception` (or accepted a
-whitespace-only key). A route that handled that exception type for this case must now handle the
-`IllegalArgumentException` instead.
+An empty or blank `keyName` option or bucket name of the endpoint URI, or a Simple expression in one of them that
+evaluates to an empty or blank string, now fails the exchange with an `IllegalArgumentException` before any request is
+sent to S3. Before, the value passed the null check and the AWS SDK failed with an `SdkClientException`, or S3 accepted
+a whitespace-only key. A route that handled `SdkClientException` for this case must now handle `IllegalArgumentException`
+instead.
 
 The `IllegalArgumentException` messages for a missing key or bucket now also name the operation, the `CamelAwsS3Key` or
 `CamelAwsS3OverrideBucketName` header, and the `keyName` option or endpoint URI bucket name.

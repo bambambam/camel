@@ -74,7 +74,7 @@ public final class AWS2S3Utils {
             if (evaluatedSimple) {
                 String resolved = bucketName == null ? "null" : bucketName.isEmpty() ? "an empty string" : "a blank string";
                 throw new IllegalArgumentException(
-                        "AWS S3 Bucket name for operation '" + operation + "' is not set: the bucketName expression '"
+                        "AWS S3 Bucket name for operation '" + operation + "' is not set: the bucket name expression '"
                                                    + configuredBucket + "' evaluated to " + resolved + ". Set the "
                                                    + AWS2S3Constants.OVERRIDE_BUCKET_NAME
                                                    + " header or the bucket name in the endpoint URI.");
@@ -208,10 +208,10 @@ public final class AWS2S3Utils {
 
     private static String determineOperationName(final Exchange exchange, AWS2S3Configuration configuration) {
         AWS2S3Operations operation = exchange.getIn().getHeader(AWS2S3Constants.S3_OPERATION, AWS2S3Operations.class);
-        if (operation == null && configuration != null) {
+        if (operation == null) {
             operation = configuration.getOperation();
         }
-        return operation != null ? operation.name() : "putObject";
+        return operation != null ? operation.name() : "putObject (no operation set)";
     }
 
     public static String evaluateDestinationBucketPrefix(final Exchange exchange, AWS2S3Configuration configuration) {

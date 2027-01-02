@@ -133,7 +133,7 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining(AWS2S3Constants.KEY)
                 .hasMessageContaining("keyName");
     }
@@ -180,14 +180,14 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
         config.setKeyName("");
         assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining(AWS2S3Constants.KEY)
                 .hasMessageContaining("keyName");
 
         config.setKeyName("   ");
         assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining(AWS2S3Constants.KEY)
                 .hasMessageContaining("keyName");
     }
@@ -201,7 +201,7 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining("${header.missing}")
                 .hasMessageContaining("null")
                 .hasMessageContaining(AWS2S3Constants.KEY)
@@ -217,9 +217,9 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining("${header.empty}")
-                .hasMessageContaining("empty")
+                .hasMessageContaining("an empty string")
                 .hasMessageContaining(AWS2S3Constants.KEY)
                 .hasMessageContaining("keyName");
     }
@@ -233,7 +233,7 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining("${header.blank}")
                 .hasMessageContaining("a blank string")
                 .hasMessageContaining(AWS2S3Constants.KEY)
@@ -279,7 +279,7 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
     }
@@ -305,14 +305,14 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
         config.setBucketName("");
         assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
 
         config.setBucketName("   ");
         assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
     }
@@ -326,9 +326,10 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining("${header.missing}")
                 .hasMessageContaining("null")
+                .hasMessageContaining("the bucket name expression")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
     }
@@ -342,9 +343,10 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining("${header.empty}")
-                .hasMessageContaining("empty")
+                .hasMessageContaining("an empty string")
+                .hasMessageContaining("the bucket name expression")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
     }
@@ -358,9 +360,10 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
 
         assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("putObject")
+                .hasMessageContaining("putObject (no operation set)")
                 .hasMessageContaining("${header.blank}")
                 .hasMessageContaining("a blank string")
+                .hasMessageContaining("the bucket name expression")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
     }
