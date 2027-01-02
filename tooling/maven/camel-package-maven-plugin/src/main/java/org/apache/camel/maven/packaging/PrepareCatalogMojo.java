@@ -397,6 +397,57 @@ public class PrepareCatalogMojo extends AbstractMojo {
     }
 
     /**
+     * Fails the build when a component module has generated catalog metadata, but is not one of the modules that the
+     * catalog is made from. Without this check such a module is released, but is silently missing in the catalog.
+     */
+    private void checkAllModulesInCatalog() throws MojoExecutionException, MojoFailureException {
+        List<Path> missing;
+        try {
+            missing = findModulesMissingInCatalog(componentsDir.toPath());
+        } catch (IOException e) {
+            throw new MojoExecutionException("Error checking that all component modules are in the catalog", e);
+        }
+        if (!missing.isEmpty()) {
+            throw new MojoFailureException(
+                    "These modules have catalog metadata in %s, but are not in the catalog: %s. Add them to getComponentPath in %s"
+                            .formatted(SRC_GENERATED_RESOURCES, missing, MojoHelper.class.getName()));
+        }
+    }
+
+    /**
+     * Finds the modules below the given components directory that have generated catalog metadata, but that
+     * {@link MojoHelper#getComponentPath(Path)} does not return.
+     */
+    static List<Path> findModulesMissingInCatalog(Path componentsDir) throws IOException {
+        List<Path> missing = new ArrayList<>();
+        try (Stream<Path> dirs = Files.list(componentsDir)) {
+            for (Path dir : dirs.filter(Files::isDirectory).sorted().toList()) {
+                List<Path> known = getComponentPath(dir);
+                // a module can be up to two levels down, such as camel-spring-parent/camel-spring-ai/camel-spring-ai-chat
+                try (Stream<Path> modules = Files.find(dir, 3,
+                        (path, attr) -> attr.isRegularFile() && path.endsWith("pom.xml"))) {
+                    for (Path module : modules.map(Path::getParent).sorted().toList()) {
+                        if (!known.contains(module) && hasCatalogMetadata(module)) {
+                            missing.add(componentsDir.relativize(module));
+                        }
+                    }
+                }
+            }
+        }
+        return missing;
+    }
+
+    private static boolean hasCatalogMetadata(Path module) throws IOException {
+        Path metadata = module.resolve(SRC_GENERATED_RESOURCES).resolve("META-INF/org/apache/camel");
+        if (!Files.isDirectory(metadata)) {
+            return false;
+        }
+        try (Stream<Path> files = Files.walk(metadata)) {
+            return files.anyMatch(f -> f.getFileName().toString().endsWith(PackageHelper.JSON_SUFIX));
+        }
+    }
+
+    /**
      * Execute goal.
      *
      * @throws org.apache.maven.plugin.MojoExecutionException execution of the main class or one of the threads it
@@ -409,6 +460,7 @@ public class PrepareCatalogMojo extends AbstractMojo {
             getLog().info("Skipping prepare-catalog");
             return;
         }
+        checkAllModulesInCatalog();
         try {
             allJsonFiles = new TreeSet<>();
             allPropertiesFiles = new TreeSet<>();

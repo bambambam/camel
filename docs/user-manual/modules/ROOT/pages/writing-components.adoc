@@ -535,7 +535,7 @@ component should document so that users notice a silent backend.
 NOTE: Tests of Camel run in parallel on busy CI machines. Do not use `Thread.sleep()`, fixed ports or shared
 directories. Wait with `MockEndpoint.assertIsSatisfied(context)` or with Awaitility and an explicit `atMost`.
 
-[summary="Checklist to contribute a component: module, module list, MojoHelper getComponentPath, parent pom, doc page, generated files, catalog, DSLs, BOM, docs",summary-hash=b2680898]
+[summary="Checklist to contribute a component: module, module list, MojoHelper getComponentPath, parent pom, doc page, generated files, catalog, DSLs, BOM, docs",summary-hash=66e9f4c1]
 == Adding a component to Camel
 
 A component that you contribute to the Camel repository needs more than its classes. Read the
@@ -555,8 +555,8 @@ xref:contributing.adoc[contributing guide] first, and open a JIRA ticket for the
 
 | Components in a parent folder
 | A component inside `camel-aws`, `camel-azure`, `camel-ai`, ... is added to the `case` of its parent folder in
-`getComponentPath()` of `tooling/maven/camel-package-maven-plugin/.../MojoHelper.java`. Without it, the build does not
-pick up the component for the catalog and the docs.
+`getComponentPath()` of `tooling/maven/camel-package-maven-plugin/.../MojoHelper.java`. Without it, the component is
+not in the catalog and the docs, and the build of `camel-catalog` fails.
 | You
 
 | Dependency management

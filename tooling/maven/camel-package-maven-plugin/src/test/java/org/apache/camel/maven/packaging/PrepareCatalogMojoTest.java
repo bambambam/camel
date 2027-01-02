@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class PrepareCatalogMojoTest {
 
@@ -94,5 +95,40 @@ public class PrepareCatalogMojoTest {
 
         String artifactId = PrepareCatalogMojo.extractArtifactId(moduleDir);
         assertThat(artifactId).isEqualTo("camel-no-artifact-id");
+    }
+
+    @Test
+    void findsModuleWithMetadataThatIsNotInTheCatalog() throws IOException {
+        module("camel-foo", true);
+        module("camel-aws/camel-aws2-s3", true);
+        module("camel-aws/camel-aws-common", false);
+        module("camel-aws/camel-aws-unknown", true);
+        module("camel-new-parent/camel-new", true);
+        module("camel-spring-parent/camel-spring-ai/camel-spring-ai-chat", true);
+        module("camel-spring-parent/camel-spring-ai/camel-spring-ai-unknown", true);
+
+        assertThat(PrepareCatalogMojo.findModulesMissingInCatalog(tempDir)).containsExactly(
+                Path.of("camel-aws/camel-aws-unknown"),
+                Path.of("camel-new-parent/camel-new"),
+                Path.of("camel-spring-parent/camel-spring-ai/camel-spring-ai-unknown"));
+    }
+
+    @Test
+    void allModulesOfCamelAreInTheCatalog() throws IOException {
+        Path components = Path.of("../../../components");
+        assumeTrue(Files.isDirectory(components));
+
+        assertThat(PrepareCatalogMojo.findModulesMissingInCatalog(components)).isEmpty();
+    }
+
+    private void module(String name, boolean metadata) throws IOException {
+        Path dir = tempDir.resolve(name);
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("pom.xml"), "<project/>");
+        if (metadata) {
+            Path json = dir.resolve("src/generated/resources/META-INF/org/apache/camel/component/x/x.json");
+            Files.createDirectories(json.getParent());
+            Files.writeString(json, "{}");
+        }
     }
 }

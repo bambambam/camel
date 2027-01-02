@@ -335,7 +335,7 @@ Commits: `CAMEL-XXXX: Brief description`, referencing JIRA when applicable.
 A component that is a direct child of `components/` needs no extra config. A component inside a parent folder
 (`camel-aws`, `camel-ai`, `camel-azure`, ...) must be added to that parent's `case` in `getComponentPath()` of
 `tooling/maven/camel-package-maven-plugin/src/main/java/org/apache/camel/maven/packaging/MojoHelper.java`, or the build
-won't pick it up for catalog/docs generation:
+of `camel-catalog` fails:
 
 ```java
 case "camel-aws":
