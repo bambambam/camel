@@ -23,7 +23,8 @@ A route fails when an exception is left at the end. When your error handler has 
 
 Be careful with two options: with `asyncConsumer=true` or `consumerType=Simple`, a message can leave the queue before your route is done, also with `CLIENT_ACKNOWLEDGE`.
 
-=== Manual Acknowledgement
+[summary="acknowledgeAfterListener=false with CLIENT_ACKNOWLEDGE lets the route call Message.acknowledge(); ActiveMQ Classic 4 and Artemis 101 for INDIVIDUAL_ACKNOWLEDGE",summary-hash=372b2722]
+=== Acknowledge the Message in Your Route
 
 By default, with `acknowledgementModeName=CLIENT_ACKNOWLEDGE`, the listener container acknowledges the message automatically when the route returns. Set `acknowledgeAfterListener=false` to take control of acknowledgement in your route:
 
@@ -36,7 +37,11 @@ from("jms:queue:orders?acknowledgementModeName=CLIENT_ACKNOWLEDGE&acknowledgeAft
     });
 ----
 
-Per the JMS specification, `Message.acknowledge()` acknowledges **all** messages received on that session so far, not only the current message. Vendor client-acknowledge modes such as ActiveMQ/Artemis `INDIVIDUAL_ACKNOWLEDGE` (`acknowledgementMode=4`) also work for per-message acknowledgement. `acknowledgeAfterListener=false` is intended for `consumerType=Default`, logs a warning and has no effect with `AUTO_ACKNOWLEDGE` or `DUPS_OK_ACKNOWLEDGE`, and cannot be combined with `transacted=true` or `asyncConsumer=true`.
+TIP: After calling another endpoint with `to(...)`, the current message may no longer be a `JmsMessage` and `exchange.getMessage(JmsMessage.class)` returns `null`. Keep the `jakarta.jms.Message` at the start of the route (for example in an exchange variable) if you acknowledge after calling other systems.
+
+If the route fails with an unhandled exception, the container recovers the session and redelivers every unacknowledged message on it. If the route returns normally without calling `acknowledge()`, the message stays unacknowledged with the consumer until a later `acknowledge()` on that session (which acknowledges it too) or until the consumer closes.
+
+Per the JMS specification, `Message.acknowledge()` acknowledges **all** messages received on that session so far, not only the current message. Vendor client-acknowledge modes also work for per-message acknowledgement: `INDIVIDUAL_ACKNOWLEDGE` uses `acknowledgementMode=4` in ActiveMQ Classic and `acknowledgementMode=101` in Artemis. `acknowledgeAfterListener=false` is intended for `consumerType=Default`, logs a warning and has no effect with `AUTO_ACKNOWLEDGE` or `DUPS_OK_ACKNOWLEDGE`, and cannot be combined with `transacted=true` or `asyncConsumer=true`.
 
 [summary="transacted=true alone is enough; producers join with the same connection factory; lazyCreateTransactionManager=false and cacheLevelName=CACHE_CONSUMER are faster",summary-hash=356c9df2]
 == [[_enabling_transacted_consumption]]Transactions

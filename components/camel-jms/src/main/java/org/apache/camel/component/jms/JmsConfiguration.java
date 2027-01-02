@@ -99,7 +99,8 @@ public class JmsConfiguration implements Cloneable {
     private String acknowledgementModeName;
     @UriParam(defaultValue = "true", label = "consumer,advanced",
               description = "Whether the listener container acknowledges a message automatically when the listener returns in "
-                            + "CLIENT_ACKNOWLEDGE mode (or a vendor client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set "
+                            + "CLIENT_ACKNOWLEDGE mode (or a vendor client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE: "
+                            + "ActiveMQ Classic acknowledgementMode=4, Artemis acknowledgementMode=101). Set "
                             + "to false to let the route acknowledge the message itself by calling "
                             + "exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge(). Note that in JMS "
                             + "CLIENT_ACKNOWLEDGE, Message.acknowledge() acknowledges all messages received on the session so far. "
@@ -1309,11 +1310,11 @@ public class JmsConfiguration implements Cloneable {
 
     /**
      * Whether the listener container acknowledges a message automatically when the listener returns in
-     * CLIENT_ACKNOWLEDGE mode (or a vendor client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false to let
-     * the route acknowledge the message itself by calling
-     * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge(). Note that in JMS CLIENT_ACKNOWLEDGE,
-     * Message.acknowledge() acknowledges all messages received on the session so far. Cannot be combined with
-     * transacted=true or asyncConsumer=true, and logs a warning with no effect when AUTO_ACKNOWLEDGE or
+     * CLIENT_ACKNOWLEDGE mode (or a vendor client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE: ActiveMQ Classic
+     * acknowledgementMode=4, Artemis acknowledgementMode=101). Set to false to let the route acknowledge the message
+     * itself by calling exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge(). Note that in JMS
+     * CLIENT_ACKNOWLEDGE, Message.acknowledge() acknowledges all messages received on the session so far. Cannot be
+     * combined with transacted=true or asyncConsumer=true, and logs a warning with no effect when AUTO_ACKNOWLEDGE or
      * DUPS_OK_ACKNOWLEDGE is used.
      */
     public void setAcknowledgeAfterListener(boolean acknowledgeAfterListener) {
@@ -1925,6 +1926,15 @@ public class JmsConfiguration implements Cloneable {
      * AUTO_ACKNOWLEDGE (and no transacted session) acknowledges a message when it receives it, before the listener
      * processes it, so a failed message is not redelivered. Null when the message is redelivered.
      */
+    private static String acknowledgementModeName(int mode) {
+        return switch (mode) {
+            case Session.AUTO_ACKNOWLEDGE -> "AUTO_ACKNOWLEDGE";
+            case Session.DUPS_OK_ACKNOWLEDGE -> "DUPS_OK_ACKNOWLEDGE";
+            case Session.SESSION_TRANSACTED -> "SESSION_TRANSACTED";
+            default -> String.valueOf(mode);
+        };
+    }
+
     static String lostMessageNote(AbstractMessageListenerContainer container) {
         if (container instanceof DefaultMessageListenerContainer && !container.isSessionTransacted()
                 && container.getSessionAcknowledgeMode() == Session.AUTO_ACKNOWLEDGE) {
@@ -1994,7 +2004,7 @@ public class JmsConfiguration implements Cloneable {
                 LOG.warn("Option acknowledgeAfterListener=false has no effect with acknowledgement mode {} on endpoint {}."
                          + " Set acknowledgementModeName=CLIENT_ACKNOWLEDGE (or a vendor client-acknowledge mode)"
                          + " for manual acknowledgement.",
-                        acknowledgementModeName != null ? acknowledgementModeName : mode, endpoint);
+                        acknowledgementModeName != null ? acknowledgementModeName : acknowledgementModeName(mode), endpoint);
             }
         }
 

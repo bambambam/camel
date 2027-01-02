@@ -934,8 +934,9 @@ public interface ActiveMQ6EndpointBuilderFactory {
         /**
          * Whether the listener container acknowledges a message automatically
          * when the listener returns in CLIENT_ACKNOWLEDGE mode (or a vendor
-         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false
-         * to let the route acknowledge the message itself by calling
+         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE: ActiveMQ
+         * Classic acknowledgementMode=4, Artemis acknowledgementMode=101). Set
+         * to false to let the route acknowledge the message itself by calling
          * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge().
          * Note that in JMS CLIENT_ACKNOWLEDGE, Message.acknowledge()
          * acknowledges all messages received on the session so far. Cannot be
@@ -958,8 +959,9 @@ public interface ActiveMQ6EndpointBuilderFactory {
         /**
          * Whether the listener container acknowledges a message automatically
          * when the listener returns in CLIENT_ACKNOWLEDGE mode (or a vendor
-         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false
-         * to let the route acknowledge the message itself by calling
+         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE: ActiveMQ
+         * Classic acknowledgementMode=4, Artemis acknowledgementMode=101). Set
+         * to false to let the route acknowledge the message itself by calling
          * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge().
          * Note that in JMS CLIENT_ACKNOWLEDGE, Message.acknowledge()
          * acknowledges all messages received on the session so far. Cannot be

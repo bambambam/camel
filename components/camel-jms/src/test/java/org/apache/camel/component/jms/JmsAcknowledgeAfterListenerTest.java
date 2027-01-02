@@ -37,6 +37,7 @@ import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.jms.listener.AbstractMessageListenerContainer;
 
@@ -46,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Tests for the acknowledgeAfterListener option in CLIENT_ACKNOWLEDGE mode (CAMEL-28665).
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
 
     @Order(2)
@@ -54,9 +56,9 @@ public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
     protected CamelContext context;
     protected ProducerTemplate template;
 
-    private static final AtomicInteger DELIVERIES = new AtomicInteger();
-    private static final CountDownLatch FIRST_DELIVERY = new CountDownLatch(1);
-    private static final CountDownLatch SECOND_DELIVERY = new CountDownLatch(1);
+    private final AtomicInteger deliveries = new AtomicInteger();
+    private volatile CountDownLatch firstDelivery;
+    private volatile CountDownLatch secondDelivery;
 
     @Test
     void defaultAcknowledgeAfterListenerIsTrue() {
@@ -106,7 +108,7 @@ public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
                     .singleElement()
                     .asString()
                     .contains("acknowledgeAfterListener=false")
-                    .contains("1");
+                    .contains("AUTO_ACKNOWLEDGE");
         } finally {
             logger.removeAppender(captor);
             captor.stop();
@@ -138,17 +140,27 @@ public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
 
     @Test
     void acknowledgeAfterListenerFalseDoesNotWarnForVendorIndividualAcknowledge() {
-        String queue = "JmsAcknowledgeAfterListenerTest.individual";
-        String uri = "jms:queue:" + queue + "?acknowledgementMode=4&acknowledgeAfterListener=false";
+        String artemisQueue = "JmsAcknowledgeAfterListenerTest.artemisIndividual";
+        String classicQueue = "JmsAcknowledgeAfterListenerTest.classicIndividual";
         JmsConfigurationLogCaptor captor = new JmsConfigurationLogCaptor();
         Logger logger = (Logger) LogManager.getLogger(JmsConfiguration.class);
         logger.addAppender(captor);
         try {
-            JmsEndpoint endpoint = context.getEndpoint(uri, JmsEndpoint.class);
-            AbstractMessageListenerContainer container = endpoint.createMessageListenerContainer();
+            // Artemis INDIVIDUAL_ACKNOWLEDGE = 101
+            JmsEndpoint artemisEndpoint = context.getEndpoint(
+                    "jms:queue:" + artemisQueue + "?acknowledgementMode=101&acknowledgeAfterListener=false",
+                    JmsEndpoint.class);
+            AbstractMessageListenerContainer artemisContainer = artemisEndpoint.createMessageListenerContainer();
+            assertThat(artemisContainer.isAcknowledgeAfterListener()).isFalse();
+            assertThat(captor.warningsAbout(artemisQueue)).isEmpty();
 
-            assertThat(container.isAcknowledgeAfterListener()).isFalse();
-            assertThat(captor.warningsAbout(queue)).isEmpty();
+            // ActiveMQ Classic INDIVIDUAL_ACKNOWLEDGE = 4
+            JmsEndpoint classicEndpoint = context.getEndpoint(
+                    "jms:queue:" + classicQueue + "?acknowledgementMode=4&acknowledgeAfterListener=false",
+                    JmsEndpoint.class);
+            AbstractMessageListenerContainer classicContainer = classicEndpoint.createMessageListenerContainer();
+            assertThat(classicContainer.isAcknowledgeAfterListener()).isFalse();
+            assertThat(captor.warningsAbout(classicQueue)).isEmpty();
         } finally {
             logger.removeAppender(captor);
             captor.stop();
@@ -207,17 +219,17 @@ public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
         template.sendBody("jms:queue:JmsAcknowledgeAfterListenerTest", "hello");
 
         context.getRouteController().startRoute("manualAck");
-        assertThat(FIRST_DELIVERY.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(firstDelivery.await(10, TimeUnit.SECONDS)).isTrue();
         context.getRouteController().stopRoute("manualAck");
 
         context.getRouteController().startRoute("manualAck");
-        assertThat(SECOND_DELIVERY.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondDelivery.await(10, TimeUnit.SECONDS)).isTrue();
         context.getRouteController().stopRoute("manualAck");
 
         // After explicit acknowledgement on delivery 2, restarting should not redeliver.
         context.getRouteController().startRoute("manualAck");
         MockEndpoint.assertIsSatisfied(context);
-        assertThat(DELIVERIES.get()).isEqualTo(2);
+        assertThat(deliveries.get()).isEqualTo(2);
     }
 
     @Override
@@ -229,12 +241,12 @@ public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
                         .routeId("manualAck")
                         .autoStartup(false)
                         .process(exchange -> {
-                            int attempt = DELIVERIES.incrementAndGet();
+                            int attempt = deliveries.incrementAndGet();
                             if (attempt == 1) {
-                                FIRST_DELIVERY.countDown();
+                                firstDelivery.countDown();
                             } else {
                                 exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge();
-                                SECOND_DELIVERY.countDown();
+                                secondDelivery.countDown();
                             }
                         })
                         .to("mock:result");
@@ -256,6 +268,9 @@ public class JmsAcknowledgeAfterListenerTest extends AbstractJMSTest {
     void setUpRequirements() {
         context = camelContextExtension.getContext();
         template = camelContextExtension.getProducerTemplate();
+        deliveries.set(0);
+        firstDelivery = new CountDownLatch(1);
+        secondDelivery = new CountDownLatch(1);
     }
 
     private static final class JmsConfigurationLogCaptor extends AbstractAppender {
