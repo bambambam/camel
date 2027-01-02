@@ -29,6 +29,8 @@ public class JmsComponentConfigurer extends PropertyConfigurerSupport implements
         switch (ignoreCase ? name.toLowerCase(Locale.ROOT) : name) {
         case "acceptmessageswhilestopping":
         case "acceptMessagesWhileStopping": getOrCreateConfiguration(target).setAcceptMessagesWhileStopping(property(camelContext, boolean.class, value)); return true;
+        case "acknowledgeafterlistener":
+        case "acknowledgeAfterListener": getOrCreateConfiguration(target).setAcknowledgeAfterListener(property(camelContext, boolean.class, value)); return true;
         case "acknowledgementmodename":
         case "acknowledgementModeName": getOrCreateConfiguration(target).setAcknowledgementModeName(property(camelContext, java.lang.String.class, value)); return true;
         case "allowadditionalheaders":
@@ -247,6 +249,8 @@ public class JmsComponentConfigurer extends PropertyConfigurerSupport implements
         switch (ignoreCase ? name.toLowerCase(Locale.ROOT) : name) {
         case "acceptmessageswhilestopping":
         case "acceptMessagesWhileStopping": return boolean.class;
+        case "acknowledgeafterlistener":
+        case "acknowledgeAfterListener": return boolean.class;
         case "acknowledgementmodename":
         case "acknowledgementModeName": return java.lang.String.class;
         case "allowadditionalheaders":
@@ -466,6 +470,8 @@ public class JmsComponentConfigurer extends PropertyConfigurerSupport implements
         switch (ignoreCase ? name.toLowerCase(Locale.ROOT) : name) {
         case "acceptmessageswhilestopping":
         case "acceptMessagesWhileStopping": return getOrCreateConfiguration(target).isAcceptMessagesWhileStopping();
+        case "acknowledgeafterlistener":
+        case "acknowledgeAfterListener": return getOrCreateConfiguration(target).isAcknowledgeAfterListener();
         case "acknowledgementmodename":
         case "acknowledgementModeName": return getOrCreateConfiguration(target).getAcknowledgementModeName();
         case "allowadditionalheaders":

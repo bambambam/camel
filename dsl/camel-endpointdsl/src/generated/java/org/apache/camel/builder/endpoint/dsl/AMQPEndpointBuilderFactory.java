@@ -931,6 +931,54 @@ public interface AMQPEndpointBuilderFactory {
             return this;
         }
         /**
+         * Whether the listener container acknowledges a message automatically
+         * when the listener returns in CLIENT_ACKNOWLEDGE mode (or a vendor
+         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false
+         * to let the route acknowledge the message itself by calling
+         * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge().
+         * Note that in JMS CLIENT_ACKNOWLEDGE, Message.acknowledge()
+         * acknowledges all messages received on the session so far. Cannot be
+         * combined with transacted=true or asyncConsumer=true, and logs a
+         * warning with no effect when AUTO_ACKNOWLEDGE or DUPS_OK_ACKNOWLEDGE
+         * is used.
+         * 
+         * The option is a: <code>boolean</code> type.
+         * 
+         * Default: true
+         * Group: consumer (advanced)
+         * 
+         * @param acknowledgeAfterListener the value to set
+         * @return the dsl builder
+         */
+        default AdvancedAMQPEndpointConsumerBuilder acknowledgeAfterListener(boolean acknowledgeAfterListener) {
+            doSetProperty("acknowledgeAfterListener", acknowledgeAfterListener);
+            return this;
+        }
+        /**
+         * Whether the listener container acknowledges a message automatically
+         * when the listener returns in CLIENT_ACKNOWLEDGE mode (or a vendor
+         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false
+         * to let the route acknowledge the message itself by calling
+         * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge().
+         * Note that in JMS CLIENT_ACKNOWLEDGE, Message.acknowledge()
+         * acknowledges all messages received on the session so far. Cannot be
+         * combined with transacted=true or asyncConsumer=true, and logs a
+         * warning with no effect when AUTO_ACKNOWLEDGE or DUPS_OK_ACKNOWLEDGE
+         * is used.
+         * 
+         * The option will be converted to a <code>boolean</code> type.
+         * 
+         * Default: true
+         * Group: consumer (advanced)
+         * 
+         * @param acknowledgeAfterListener the value to set
+         * @return the dsl builder
+         */
+        default AdvancedAMQPEndpointConsumerBuilder acknowledgeAfterListener(String acknowledgeAfterListener) {
+            doSetProperty("acknowledgeAfterListener", acknowledgeAfterListener);
+            return this;
+        }
+        /**
          * Whether the DefaultMessageListenerContainer of the reply consumer of
          * request/reply over JMS stops receiving right away when the
          * CamelContext is stopping and acceptMessagesWhileStopping is disabled,

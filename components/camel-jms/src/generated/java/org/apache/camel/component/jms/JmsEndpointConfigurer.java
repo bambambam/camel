@@ -22,6 +22,8 @@ public class JmsEndpointConfigurer extends PropertyConfigurerSupport implements 
         switch (ignoreCase ? name.toLowerCase(Locale.ROOT) : name) {
         case "acceptmessageswhilestopping":
         case "acceptMessagesWhileStopping": target.getConfiguration().setAcceptMessagesWhileStopping(property(camelContext, boolean.class, value)); return true;
+        case "acknowledgeafterlistener":
+        case "acknowledgeAfterListener": target.getConfiguration().setAcknowledgeAfterListener(property(camelContext, boolean.class, value)); return true;
         case "acknowledgementmodename":
         case "acknowledgementModeName": target.getConfiguration().setAcknowledgementModeName(property(camelContext, java.lang.String.class, value)); return true;
         case "allowadditionalheaders":
@@ -231,6 +233,8 @@ public class JmsEndpointConfigurer extends PropertyConfigurerSupport implements 
         switch (ignoreCase ? name.toLowerCase(Locale.ROOT) : name) {
         case "acceptmessageswhilestopping":
         case "acceptMessagesWhileStopping": return boolean.class;
+        case "acknowledgeafterlistener":
+        case "acknowledgeAfterListener": return boolean.class;
         case "acknowledgementmodename":
         case "acknowledgementModeName": return java.lang.String.class;
         case "allowadditionalheaders":
@@ -441,6 +445,8 @@ public class JmsEndpointConfigurer extends PropertyConfigurerSupport implements 
         switch (ignoreCase ? name.toLowerCase(Locale.ROOT) : name) {
         case "acceptmessageswhilestopping":
         case "acceptMessagesWhileStopping": return target.getConfiguration().isAcceptMessagesWhileStopping();
+        case "acknowledgeafterlistener":
+        case "acknowledgeAfterListener": return target.getConfiguration().isAcknowledgeAfterListener();
         case "acknowledgementmodename":
         case "acknowledgementModeName": return target.getConfiguration().getAcknowledgementModeName();
         case "allowadditionalheaders":

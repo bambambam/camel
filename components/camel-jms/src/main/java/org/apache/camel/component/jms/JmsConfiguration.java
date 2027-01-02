@@ -97,6 +97,15 @@ public class JmsConfiguration implements Cloneable {
                             + "CLIENT_ACKNOWLEDGE acknowledges it after it has been processed successfully, and transacted also "
                             + "redelivers it when the processing fails.")
     private String acknowledgementModeName;
+    @UriParam(defaultValue = "true", label = "consumer,advanced",
+              description = "Whether the listener container acknowledges a message automatically when the listener returns in "
+                            + "CLIENT_ACKNOWLEDGE mode (or a vendor client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set "
+                            + "to false to let the route acknowledge the message itself by calling "
+                            + "exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge(). Note that in JMS "
+                            + "CLIENT_ACKNOWLEDGE, Message.acknowledge() acknowledges all messages received on the session so far. "
+                            + "Cannot be combined with transacted=true or asyncConsumer=true, and logs a warning with no effect "
+                            + "when AUTO_ACKNOWLEDGE or DUPS_OK_ACKNOWLEDGE is used.")
+    private boolean acknowledgeAfterListener = true;
     @UriParam(label = "advanced",
               description = "A pluggable org.springframework.jms.support.destination.DestinationResolver that "
                             + "allows you to use your own resolver (for example, to look up the real destination in a "
@@ -1294,6 +1303,23 @@ public class JmsConfiguration implements Cloneable {
         this.acknowledgementMode = -1;
     }
 
+    public boolean isAcknowledgeAfterListener() {
+        return acknowledgeAfterListener;
+    }
+
+    /**
+     * Whether the listener container acknowledges a message automatically when the listener returns in
+     * CLIENT_ACKNOWLEDGE mode (or a vendor client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false to let
+     * the route acknowledge the message itself by calling
+     * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge(). Note that in JMS CLIENT_ACKNOWLEDGE,
+     * Message.acknowledge() acknowledges all messages received on the session so far. Cannot be combined with
+     * transacted=true or asyncConsumer=true, and logs a warning with no effect when AUTO_ACKNOWLEDGE or
+     * DUPS_OK_ACKNOWLEDGE is used.
+     */
+    public void setAcknowledgeAfterListener(boolean acknowledgeAfterListener) {
+        this.acknowledgeAfterListener = acknowledgeAfterListener;
+    }
+
     public boolean isExposeListenerSession() {
         return exposeListenerSession;
     }
@@ -1937,6 +1963,19 @@ public class JmsConfiguration implements Cloneable {
 
         container.setAcceptMessagesWhileStopping(acceptMessagesWhileStopping);
         container.setExposeListenerSession(exposeListenerSession);
+        if (!acknowledgeAfterListener) {
+            if (transacted) {
+                throw new IllegalArgumentException(
+                        "Option acknowledgeAfterListener=false cannot be used with transacted=true, as transacted"
+                                                   + " sessions commit or roll back the transaction rather than"
+                                                   + " acknowledging individual messages.");
+            }
+            if (asyncConsumer) {
+                throw new IllegalArgumentException(
+                        "Option acknowledgeAfterListener=false cannot be used with asyncConsumer=true, because the"
+                                                   + " listener returns before the route finishes processing.");
+            }
+        }
         container.setSessionTransacted(transacted);
         if (transacted) {
             container.setSessionAcknowledgeMode(Session.SESSION_TRANSACTED);
@@ -1945,6 +1984,17 @@ public class JmsConfiguration implements Cloneable {
                 container.setSessionAcknowledgeMode(acknowledgementMode);
             } else if (acknowledgementModeName != null) {
                 container.setSessionAcknowledgeModeName(acknowledgementModeName);
+            }
+        }
+        container.setAcknowledgeAfterListener(acknowledgeAfterListener);
+        if (!acknowledgeAfterListener) {
+            int mode = container.getSessionAcknowledgeMode();
+            if (mode == Session.AUTO_ACKNOWLEDGE || mode == Session.DUPS_OK_ACKNOWLEDGE
+                    || mode == Session.SESSION_TRANSACTED) {
+                LOG.warn("Option acknowledgeAfterListener=false has no effect with acknowledgement mode {} on endpoint {}."
+                         + " Set acknowledgementModeName=CLIENT_ACKNOWLEDGE (or a vendor client-acknowledge mode)"
+                         + " for manual acknowledgement.",
+                        acknowledgementModeName != null ? acknowledgementModeName : mode, endpoint);
             }
         }
 

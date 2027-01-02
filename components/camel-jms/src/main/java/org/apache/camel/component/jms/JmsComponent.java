@@ -411,6 +411,14 @@ public class JmsComponent extends HeaderFilterStrategyComponent {
         configuration.setAcknowledgementModeName(consumerAcknowledgementMode);
     }
 
+    public boolean isAcknowledgeAfterListener() {
+        return configuration.isAcknowledgeAfterListener();
+    }
+
+    public void setAcknowledgeAfterListener(boolean acknowledgeAfterListener) {
+        configuration.setAcknowledgeAfterListener(acknowledgeAfterListener);
+    }
+
     public boolean isExposeListenerSession() {
         return configuration.isExposeListenerSession();
     }

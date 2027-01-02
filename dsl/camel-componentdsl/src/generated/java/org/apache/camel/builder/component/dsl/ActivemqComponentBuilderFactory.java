@@ -594,6 +594,32 @@ public interface ActivemqComponentBuilderFactory {
     
         
         /**
+         * Whether the listener container acknowledges a message automatically
+         * when the listener returns in CLIENT_ACKNOWLEDGE mode (or a vendor
+         * client-acknowledge mode such as INDIVIDUAL_ACKNOWLEDGE). Set to false
+         * to let the route acknowledge the message itself by calling
+         * exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge().
+         * Note that in JMS CLIENT_ACKNOWLEDGE, Message.acknowledge()
+         * acknowledges all messages received on the session so far. Cannot be
+         * combined with transacted=true or asyncConsumer=true, and logs a
+         * warning with no effect when AUTO_ACKNOWLEDGE or DUPS_OK_ACKNOWLEDGE
+         * is used.
+         * 
+         * The option is a: &lt;code&gt;boolean&lt;/code&gt; type.
+         * 
+         * Default: true
+         * Group: consumer (advanced)
+         * 
+         * &#64;param acknowledgeAfterListener the value to set
+         * &#64;return the dsl builder
+         */
+        default ActivemqComponentBuilder acknowledgeAfterListener(boolean acknowledgeAfterListener) {
+            doSetProperty("acknowledgeAfterListener", acknowledgeAfterListener);
+            return this;
+        }
+    
+        
+        /**
          * Whether the DefaultMessageListenerContainer of the reply consumer of
          * request/reply over JMS stops receiving right away when the
          * CamelContext is stopping and acceptMessagesWhileStopping is disabled,
@@ -2492,6 +2518,7 @@ public interface ActivemqComponentBuilderFactory {
             case "subscriptionName": getOrCreateConfiguration((ActiveMQComponent) component).setSubscriptionName((java.lang.String) value); return true;
             case "subscriptionShared": getOrCreateConfiguration((ActiveMQComponent) component).setSubscriptionShared((boolean) value); return true;
             case "acceptMessagesWhileStopping": getOrCreateConfiguration((ActiveMQComponent) component).setAcceptMessagesWhileStopping((boolean) value); return true;
+            case "acknowledgeAfterListener": getOrCreateConfiguration((ActiveMQComponent) component).setAcknowledgeAfterListener((boolean) value); return true;
             case "allowReplyManagerQuickStop": getOrCreateConfiguration((ActiveMQComponent) component).setAllowReplyManagerQuickStop((boolean) value); return true;
             case "consumerType": getOrCreateConfiguration((ActiveMQComponent) component).setConsumerType((org.apache.camel.component.jms.ConsumerType) value); return true;
             case "defaultTaskExecutorType": getOrCreateConfiguration((ActiveMQComponent) component).setDefaultTaskExecutorType((org.apache.camel.component.jms.DefaultTaskExecutorType) value); return true;

@@ -23,8 +23,9 @@ public class AMQPEndpointUriFactory extends org.apache.camel.support.component.E
     private static final Set<String> ENDPOINT_IDENTITY_PROPERTY_NAMES;
     private static final Map<String, String> MULTI_VALUE_PREFIXES;
     static {
-        Set<String> props = new HashSet<>(106);
+        Set<String> props = new HashSet<>(107);
         props.add("acceptMessagesWhileStopping");
+        props.add("acknowledgeAfterListener");
         props.add("acknowledgementModeName");
         props.add("allowAdditionalHeaders");
         props.add("allowNullBody");

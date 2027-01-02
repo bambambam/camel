@@ -781,6 +781,11 @@ public class JmsEndpoint extends DefaultEndpoint
     }
 
     @ManagedAttribute
+    public boolean isAcknowledgeAfterListener() {
+        return getConfiguration().isAcknowledgeAfterListener();
+    }
+
+    @ManagedAttribute
     public boolean isAllowReplyManagerQuickStop() {
         return getConfiguration().isAllowReplyManagerQuickStop();
     }
@@ -878,6 +883,11 @@ public class JmsEndpoint extends DefaultEndpoint
     @ManagedAttribute
     public void setAcceptMessagesWhileStopping(boolean acceptMessagesWhileStopping) {
         getConfiguration().setAcceptMessagesWhileStopping(acceptMessagesWhileStopping);
+    }
+
+    @ManagedAttribute
+    public void setAcknowledgeAfterListener(boolean acknowledgeAfterListener) {
+        getConfiguration().setAcknowledgeAfterListener(acknowledgeAfterListener);
     }
 
     @ManagedAttribute

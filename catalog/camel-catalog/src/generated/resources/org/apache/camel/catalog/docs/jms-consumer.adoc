@@ -23,6 +23,21 @@ A route fails when an exception is left at the end. When your error handler has 
 
 Be careful with two options: with `asyncConsumer=true` or `consumerType=Simple`, a message can leave the queue before your route is done, also with `CLIENT_ACKNOWLEDGE`.
 
+=== Manual Acknowledgement
+
+By default, with `acknowledgementModeName=CLIENT_ACKNOWLEDGE`, the listener container acknowledges the message automatically when the route returns. Set `acknowledgeAfterListener=false` to take control of acknowledgement in your route:
+
+[source,java]
+----
+from("jms:queue:orders?acknowledgementModeName=CLIENT_ACKNOWLEDGE&acknowledgeAfterListener=false")
+    .process(exchange -> {
+        // ... handle the message ...
+        exchange.getMessage(JmsMessage.class).getJmsMessage().acknowledge();
+    });
+----
+
+Per the JMS specification, `Message.acknowledge()` acknowledges **all** messages received on that session so far, not only the current message. Vendor client-acknowledge modes such as ActiveMQ/Artemis `INDIVIDUAL_ACKNOWLEDGE` (`acknowledgementMode=4`) also work for per-message acknowledgement. `acknowledgeAfterListener=false` is intended for `consumerType=Default`, logs a warning and has no effect with `AUTO_ACKNOWLEDGE` or `DUPS_OK_ACKNOWLEDGE`, and cannot be combined with `transacted=true` or `asyncConsumer=true`.
+
 [summary="transacted=true alone is enough; producers join with the same connection factory; lazyCreateTransactionManager=false and cacheLevelName=CACHE_CONSUMER are faster",summary-hash=356c9df2]
 == [[_enabling_transacted_consumption]]Transactions
 
