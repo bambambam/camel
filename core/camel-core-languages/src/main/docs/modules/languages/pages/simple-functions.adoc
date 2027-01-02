@@ -143,7 +143,7 @@ See xref:manual::camel-jbang-transforming.adoc[Transforming Messages with Camel 
 
 *X* {nbsp} <<fn-xpath,`xpath`>>
 
-[summary="Function arguments in parentheses separated by commas; commas in quotes or nested functions; left-out arguments mean defaults (body, comma, SHA-256)",summary-hash=56e4fc3a]
+[summary="Function arguments in parentheses separated by commas; commas in quotes or nested functions; left-out arguments mean defaults (body, comma, SHA-256)",summary-hash=a2ba2b34]
 == Built-in Simple Functions
 
 The Simple language has many built-in functions which allows access to various part of Camel and the current `Exchange`, the message payload such as body and headers, and much more.
@@ -161,6 +161,11 @@ value.
 NOTE: A value of the message in the arguments is written with braces, as in `+${uppercase(${header.name})}+`, and text is
 written in quotes, as in `+${uppercase('hello')}+`. Without the braces, as in `+${uppercase(header.name)}+`, the function
 fails with an error that says what to write.
+
+NOTE: An operator has a space before and after it, as in `+${header.status == 'active'}+`, and a default value is written
+with `?:`, as in `+${header.status ?: 'none'}+`. Without the spaces, or with operators from other languages such as `=`,
+`eq` or `??`, the text is a part of the name of the header, so the function fails with an error that says what to write. A
+header with such a name is read with brackets: `+${header[a=b]}+`.
 
 [summary="Result type prefixes int:, integer:, long:, boolean:, string: such as int:header.age or int:xpath; convertTo with the chain operator for other types",summary-hash=3f011837]
 === Inlined Result Type Function

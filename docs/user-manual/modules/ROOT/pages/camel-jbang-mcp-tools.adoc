@@ -488,7 +488,7 @@ The body is text. An expression in `simple` or Groovy that fails on a body of JS
 List in that text, as a route has the body after `unmarshal: json`. The answer is then the value there, or the error
 there, with a note on what the expression gives on the text.
 
-[summary="Notes when a path finds nothing in JSON or XML, when the language cannot do it (calculate, ${...} in groovy), or when the body has another format",summary-hash=41361a81]
+[summary="Notes when a path finds nothing in JSON or XML, when the language cannot do it (calculate, ${...} in groovy), or when the body has another format",summary-hash=b18aec78]
 ==== Notes that help to correct an expression
 
 When an expression fails or finds nothing, a note says why and what to write.
@@ -526,8 +526,8 @@ has the form without namespaces: `+/*[local-name()='order']/*[local-name()='id']
 | The language that reads it, or how a route unmarshals it. A List printed by Groovy or Java (`+[[id:1, amount:100]]+`) is
 not JSON, and no data format reads it: pass it as JSON text.
 
-| `?:` in `simple` inside `${...}`, without a space on both sides
-| The expression written correctly. `${header.limit ?:10}` reads a header named `limit ?:10`.
+| `?:` in `simple` inside `${...}`, without a space on both sides, in an integration with a Camel before 4.25
+| The expression written correctly. `${header.limit ?:10}` reads a header named `limit ?:10`. Camel 4.25 gives an error.
 
 | The result is empty, and nothing else explains it
 | What the body has: the keys of a JSON object, the root element of XML and its namespace, or the lines and columns of CSV.

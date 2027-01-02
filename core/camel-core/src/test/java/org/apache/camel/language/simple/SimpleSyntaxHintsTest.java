@@ -882,4 +882,70 @@ public class SimpleSyntaxHintsTest extends ExchangeTestSupport {
         assertExpression(exchange, "simple", "${contains(${body},body)}", true);
         assertExpression(exchange, "simple", "${concat(body,${header.x})}", "bodyabc");
     }
+
+    /** CAMEL-29204: these read a header named status=='active', and were null without an error. */
+    @Test
+    public void testAnOperatorInANameFails() {
+        assertThat(expressionError("${header.status=='active'}"))
+                .contains("an operator is written with a space before and after it: ${header.status == 'active'}");
+        assertThat(expressionError("${header.total>3}")).contains("${header.total > 3}").contains("${header[total>3]}");
+        assertThat(expressionError("${header.total >3}")).contains("${header.total > 3}");
+        assertThat(expressionError("${header.status= 'active'}")).contains("${header.status == 'active'}");
+        assertThat(expressionError("${header.status = 'active'}"))
+                .contains("there is no operator =, and").contains("${header.status == 'active'}");
+        assertThat(expressionError("${header.total <> 3}")).contains("${header.total != 3}");
+        assertThat(expressionError("${header.status==active}")).contains("${header.status == 'active'}");
+        assertThat(expressionError("${variable.v!='a'}")).contains("${variable.v != 'a'}");
+        assertThat(expressionError("${!header.status=='active'}")).contains("${header.status == 'active'}");
+        assertThat(expressionError("${header.status eq 'active'}")).contains("there is no operator eq: write ==");
+        assertThat(expressionError("${header.status matches 'act.*'}")).contains("Simple writes matches as regex");
+        assertThat(expressionError("${header.status Contains 'act'}")).contains("operators are case sensitive: write contains");
+        assertThat(expressionError("${uppercase(${header.status=='active'})}")).contains("${header.status == 'active'}");
+        assertThat(predicateError("${header.status=='active'}")).contains("${header.status == 'active'}");
+    }
+
+    /** CAMEL-29204: these were null, also when the header was there. */
+    @Test
+    public void testADefaultValueInANameFails() {
+        for (String text : List.of("${header.x ?? 'a'}", "${header.x?:'a'}", "${header.x ?:'a'}", "${header.x?: 'a'}",
+                "${header.x:-a}", "${header.x:'a'}")) {
+            assertThat(expressionError(text))
+                    .contains(
+                            "a default value is written with the operator ?: and a space before and after it: ${header.x ?: 'a'}");
+        }
+        assertThat(expressionError("${variable.v ?? ${header.x}}")).contains("${variable.v ?: ${header.x}}");
+        assertThat(expressionError("${exchangeProperty.p:-5}")).contains("${exchangeProperty.p ?: 5}");
+        assertThat(expressionError("${env:NAME:none}")).contains("${env.NAME ?: 'none'}");
+        assertThat(expressionError("${env.NAME:-none}")).contains("${env.NAME ?: 'none'}");
+        assertThat(expressionError("${sys.a.b:5}")).contains("${sys.a.b ?: 5}");
+    }
+
+    @Test
+    public void testASeparatorOfConcatWithAFunctionFails() {
+        assertThat(expressionError("${concat(${header.a},' ',${header.b})}"))
+                .contains("is the separator, which is text: ${concat(${header.a},${header.b},' ')}");
+        assertThat(expressionError("${concat(${header.a},${header.b},${header.c})}")).contains("${header.a}-${header.b}");
+    }
+
+    @Test
+    public void testNamesAndOperatorsThatAreFine() {
+        Exchange exchange = new DefaultExchange(context);
+        exchange.getIn().setHeader("dc:title", "T");
+        exchange.getIn().setHeader("a=b", "AB");
+        exchange.getIn().setHeader("foo and bar", "FB");
+        exchange.getIn().setHeader("total", 7);
+        exchange.getIn().setHeader("status", "active");
+        exchange.getIn().setHeader("last-name", "Doe");
+        assertExpression(exchange, "simple", "${header.dc:title}", "T");
+        assertExpression(exchange, "simple", "${header[a=b]}", "AB");
+        assertExpression(exchange, "simple", "${header.foo and bar}", "FB");
+        assertExpression(exchange, "simple", "${header.total > 3 ? 'many' : 'few'}", "many");
+        assertExpression(exchange, "simple", "${header.total > 3 ? -1 : 1}", -1);
+        assertExpression(exchange, "simple", "${header.status != 'a>3'}", true);
+        assertExpression(exchange, "simple", "${header.status =~ 'act'}", true);
+        assertExpression(exchange, "simple", "${header.total > 3 && header.status == 'active'}", true);
+        assertExpression(exchange, "simple", "${header.nope ?: 'a=b ?? c'}", "a=b ?? c");
+        assertExpression(exchange, "simple", "${header.last-name ?: 'x'}", "Doe");
+        assertExpression(exchange, "simple", "${concat(${header.status},${header.last-name},'=')}", "active=Doe");
+    }
 }

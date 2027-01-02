@@ -506,6 +506,69 @@ function valueHint(content) {
     + `\${${name}(${args.join(',')})}` : null;
 }
 
+const NAME = '(?:in\\.)?(?:headers?|variables?|exchangeProperty)[.:]';
+const SYMBOL_IN_NAME = new RegExp(`^(!?${NAME}[\\w.:-]+)(\\s*)([=!<>~]*[=<>][=!<>~]*)(\\s*)(\\S[\\s\\S]*)$`);
+const WORD_IN_NAME = new RegExp(`^!?${NAME}[\\w.:-]+\\s+(!?\\w+)\\s+(?:['"\\d]|-\\d|\\$\\{|(?:true|false|null)\\b)`);
+const DEFAULT_IN_NAME = new RegExp(`^(!?${NAME}[\\w.:-]*?\\w)(?:\\s*\\?\\?|\\?:|\\s+\\?:(?=\\S)|:-|:(?=['"]))\\s*(\\S[\\s\\S]*)$`);
+const DEFAULT_IN_ENV = /^(env|sys|sysenv)[.:](\w[\w.-]*?)(?:\s*\?\?|\?:|\s+\?:(?=\S)|:-?)\s*(\S[\s\S]*)$/;
+const SYMBOLS = { '=': '==', '===': '==', '<>': '!=', '!==': '!=', '=!=': '!=', '~=': '!=', '=<': '<=', '=>': '>=' };
+
+// A value on the right hand side of an operator: a single word is text, and is written in quotes
+function quotedValue(text) {
+  return /^(?!(?:true|false|null)$)[A-Za-z][\w-]*$/.test(text) ? `'${text}'` : text;
+}
+
+// How to read a header, variable or exchange property whose name has an operator in it
+function nameInBrackets(content) {
+  const named = /^(?:in\.)?(headers?|variables?|exchangeProperty)[.:]([^[\](){}?'"]+)$/.exec(content);
+  return named ? `. A name with an operator in it is written in brackets: \${${named[1]}[${named[2]}]}` : '';
+}
+
+// A default value that is read as a part of a name, as in ${header.x ?? 'a'}, ${header.x:-a} and ${env:X:a}: the value is
+// always null, so Camel refuses it (CAMEL-29204). The message, or null.
+function defaultHint(content) {
+  const name = DEFAULT_IN_NAME.exec(content);
+  const env = name ? null : DEFAULT_IN_ENV.exec(content);
+  if (!name && !env) return null;
+  const written = name ? `${name[1]} ?: ${quotedValue(name[2])}` : `${env[1]}.${env[2]} ?: ${quotedValue(env[3])}`;
+  return 'a default value is written with the operator ?: and a space before and after it: '
+    + `\${${written}}${nameInBrackets(content)}`;
+}
+
+// An operator that is read as a part of a name, as in ${header.x=='a'} and ${header.x eq 'a'}: the value is always null, so
+// Camel refuses it (CAMEL-29204). The message, or null.
+function operatorNameHint(content) {
+  const symbol = SYMBOL_IN_NAME.exec(content);
+  if (symbol) {
+    const operator = symbol[3];
+    const known = operator in OPERATORS || DEPRECATED_OPERATORS.includes(operator);
+    if (known && symbol[2] && symbol[4]) return null;
+    const write = known ? operator : SYMBOLS[operator];
+    if (!write) return `there is no operator ${operator}`;
+    return (known ? '' : `there is no operator ${operator}, and `)
+      + `an operator is written with a space before and after it: \${${symbol[1]} ${write} ${quotedValue(symbol[5])}}`
+      + nameInBrackets(content);
+  }
+  const word = WORD_IN_NAME.exec(content);
+  if (!word) return null;
+  const op = operatorIgnoringCase(word[1]);
+  const foreign = FOREIGN_OPERATORS[word[1].toLowerCase().replace(/_/g, '')]
+    || (op && op !== word[1] ? `operators are case sensitive: write ${op}` : null);
+  return foreign ? `there is no operator ${word[1]}: ${foreign}${nameInBrackets(content)}` : null;
+}
+
+// The separator of ${concat(exp,exp,separator)} is text: a function in it is not evaluated, so Camel refuses it
+// (CAMEL-29204). The message, or null.
+function concatHint(content) {
+  const call = /^concat\(([\s\S]*)\)$/.exec(content);
+  const args = call && !topLevel(content).slice('concat('.length).includes(true) ? splitArguments(call[1]) : [];
+  if (args.length !== 3 || !args[2] || !args[2].includes('${')) return null;
+  const hint = 'the last argument of concat(exp,exp,separator) is the separator, which is text: ';
+  return args[0] && args[1] && !args[1].includes('${')
+    ? `${hint}\${concat(${args[0]},${args[2]},${args[1]})}`
+    : hint + 'write the values after each other without concat, as in ${header.a}-${header.b}';
+}
+
 const NUMBER = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE]\\d+)?[LlDdFf]?';
 const SPACED_ARITHMETIC = new RegExp('\\s+(?:\\*\\*|[-+*/%]=?)\\s*(?:[-+]?' + NUMBER
   + '(?=[+*\\s]|$)|\\$\\{|[(\'"]|body(?=\\s|$)|(\\w+)[.(\\[])', 'y');
@@ -795,7 +858,9 @@ function validateFunction(content, blockStart, blockEnd, diagnostics) {
     diagnostics.push({ severity: 'error', message: arithmetic, start: blockStart, end: blockEnd });
   }
 
-  const written = nullSafeHint(content.trim()) || replaceHint(content.trim()) || valueHint(content.trim());
+  const text = content.trim();
+  const written = nullSafeHint(text) || replaceHint(text) || valueHint(text) || defaultHint(text) || operatorNameHint(text)
+    || concatHint(text);
   if (written) {
     diagnostics.push({ severity: 'error', message: written, start: blockStart, end: blockEnd });
   }
@@ -1043,7 +1108,7 @@ const FOREIGN_OPERATORS = {
   'between': "write range: ${header.n} range '1..5' is between 1 and 5, both included",
   'isnull': "write is null: ${header.a} is null",
   'isnotnull': "write !is null: ${header.a} !is null",
-  'isempty': "write ${header.a.isEmpty()}, or ${header.a} == ''"
+  'isempty': "write ${isEmpty(${header.a})}, which is also true when there is no such header"
 };
 const FOREIGN_NEGATED = {
   'matches': "Simple writes not matches as !regex (the whole value) or !~ (a part of the value): write ${...} !regex 'DK|SE'",

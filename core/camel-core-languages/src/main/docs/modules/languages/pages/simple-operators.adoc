@@ -218,7 +218,7 @@ Ternary operators can also be nested to handle multiple conditions:
 simple("${header.score >= 90 ? 'A' : ${header.score >= 80 ? 'B' : 'C'}}");
 ----
 
-[summary="header.username ?: Guest fallback for null, empty, false, 0; inside the braces since 4.24, e.g. a SQL :# parameter; needs spaces on both sides",summary-hash=b70ff549]
+[summary="header.username ?: Guest fallback for null, empty, false, 0; inside the braces since 4.24, e.g. a SQL :# parameter; needs spaces on both sides",summary-hash=9ad6fa62]
 ==== Elvis Operator
 
 For example the following elvis operator will return the username header unless its null or empty, which
@@ -253,8 +253,8 @@ select * from orders limit :#${header.limit ?: 10}
 
 The endpoint URI itself cannot hold it, as a `?` there starts the options of the endpoint.
 
-Like the other operators, `?:` is the operator only with a space on both sides: `${header.limit ?:10}`
-reads a header named `limit ?:10`, and in `${header.limit} ?:10` the `?:10` is text after the header.
+Like the other operators, `?:` is the operator only with a space on both sides: `${header.limit ?:10}` fails with
+an error that says what to write, and in `${header.limit} ?:10` the `?:10` is text after the header.
 
 [summary="~> passes each result as the body to the next function, e.g. substringAfter, trim, uppercase; null-safe ?~> stops on null",summary-hash=a7a4c6b7]
 ==== Chain Operator

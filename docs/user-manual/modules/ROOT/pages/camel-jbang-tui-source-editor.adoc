@@ -195,7 +195,7 @@ editor; see xref:camel-jbang-tui-ai-agents.adoc#_watching_the_ai_edit_live_mode[
 The AI panel works with a hosted provider or with a local model through Ollama; see
 xref:camel-jbang-tui-ai.adoc#_choosing_an_ai_provider[Choosing an AI provider].
 
-[summary="Tab completion: endpoint URIs and options, kamelet: and API paths, Java DSL chains, XML elements, YAML, Simple functions, application.properties",summary-hash=7fecd3ba]
+[summary="Tab completion: endpoint URIs and options, kamelet: and API paths, Java DSL chains, XML elements, YAML, Simple functions, application.properties",summary-hash=1bb52a44]
 == Completion
 
 In edit mode, `Tab` completes what the cursor is on. Type to filter the list (an exact or prefix match comes first),
@@ -237,7 +237,7 @@ What can be completed:
   a function and a space the operators: comparisons, `&&` and `||` where the EIP takes a predicate (`when`, `filter`,
   `validate`, `onWhen`, ...), chaining (`~>`) and a default value (`?:`) in other expressions. In the arguments of a
   function: after `+${date:+` the commands (`now`, `exchangeCreated`, `header.`...), after the next `:` common date
-  patterns, and the time zones of `+${date-with-timezone(..)}+`; after `+${bean:+` the beans your project declares, each
+  patterns, and the time zones of `+${date-with-timezone:..}+`; after `+${bean:+` the beans your project declares, each
   with the file and line that declares it; after `+${properties:+` the keys of its `.properties` files, with their
   values.
 * *`application.properties`* -- Camel options (`+camel.main.*+`, `+camel.component.*+`, ...) and Spring Boot properties

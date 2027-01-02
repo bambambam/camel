@@ -918,6 +918,24 @@ error that says what to write. Write a value of the message with braces: `+${upp
 This goes for the body, a header, a variable, an exchange property and a `file:` function such as `file:name`. When you
 mean the text, write it in quotes: `+${uppercase('header.x')}+`. The keys of `map`, and the separators, are text as before.
 
+=== camel-core - simple language: an operator or a default value in the name of a header fails
+
+[.upgrade-impact-breaking]#Breaking#
+
+After `header.`, the whole text was the name of the header. So `+${header.status=='active'}+` was always false, and
+`+${header.status ?? 'none'}+` was always `null`, without an error. Such an expression now fails when it is created, with an
+error that says what to write:
+
+* An operator without a space before and after it, or an operator that Simple does not have, such as `=` or `eq`. Write
+`+${header.status == 'active'}+`.
+* A default value with `??`, `:-`, or `?:` without the spaces. Write `+${header.status ?: 'none'}+`.
+* `+${env:NAME:none}+`. Write `+${env.NAME ?: 'none'}+`. The same goes for `sys`.
+* `+${concat(${header.first},' ',${header.last})}+`, which has the separator in the middle. It is the last argument:
+`+${concat(${header.first},${header.last},' ')}+`.
+
+The same goes for variables and exchange properties. When the name really has such a text in it, write it in brackets:
+`+${header[a=b]}+`. A colon in a name, as in `+${header.dc:title}+`, is fine as before.
+
 === camel-core - simple language: method calls on message values use the value unchanged
 
 [.upgrade-impact-behavior]#Behavior change#

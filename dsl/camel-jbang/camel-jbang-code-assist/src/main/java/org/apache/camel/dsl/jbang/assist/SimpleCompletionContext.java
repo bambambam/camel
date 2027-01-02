@@ -41,11 +41,11 @@ public record SimpleCompletionContext(Kind kind, String prefix, String closing, 
         PROPERTY,
         VARIABLE,
         OPERATOR,
-        /** The command of ${date:..} or ${date-with-timezone(..)}: now, exchangeCreated, header.xxx... */
+        /** The command of ${date:..} or ${date-with-timezone:..}: now, exchangeCreated, header.xxx... */
         DATE_COMMAND,
         /** The pattern after the command: yyyy-MM-dd... */
         DATE_PATTERN,
-        /** The time zone of ${date-with-timezone(command:zone:pattern)} */
+        /** The time zone of ${date-with-timezone:command:zone:pattern} */
         TIME_ZONE,
         /** The bean of ${bean:name.method} */
         BEAN,
@@ -62,9 +62,9 @@ public record SimpleCompletionContext(Kind kind, String prefix, String closing, 
     // the arguments of the functions that take a name or command the editor knows the values of
     private static final Pattern DATE_COMMAND = Pattern.compile("date:([^:}]*)");
     private static final Pattern DATE_PATTERN = Pattern.compile("date:[^:}]+:(.*)");
-    private static final Pattern ZONED_COMMAND = Pattern.compile("date-with-timezone\\(([^:)]*)");
-    private static final Pattern ZONED_ZONE = Pattern.compile("date-with-timezone\\([^:)]+:([^:)]*)");
-    private static final Pattern ZONED_PATTERN = Pattern.compile("date-with-timezone\\([^:)]+:[^:)]+:([^)]*)");
+    private static final Pattern ZONED_COMMAND = Pattern.compile("date-with-timezone:([^:}]*)");
+    private static final Pattern ZONED_ZONE = Pattern.compile("date-with-timezone:[^:}]+:([^:}]*)");
+    private static final Pattern ZONED_PATTERN = Pattern.compile("date-with-timezone:[^:}]+:[^:}]+:(.*)");
     private static final Pattern BEAN = Pattern.compile("bean:([\\w\\-]*)");
     private static final Pattern PROPERTY_KEY = Pattern.compile("(?:properties|propertiesExist):([\\w.\\-]*)");
     private static final Pattern OPERATOR = Pattern.compile("\\s+([^\\s'\"$]*)");
@@ -139,7 +139,7 @@ public record SimpleCompletionContext(Kind kind, String prefix, String closing, 
             return new SimpleCompletionContext(Kind.DATE_COMMAND, m.group(1), "", List.of());
         }
         if ((m = ZONED_PATTERN.matcher(inner)).matches()) {
-            return new SimpleCompletionContext(Kind.DATE_PATTERN, m.group(1), ")}", List.of());
+            return new SimpleCompletionContext(Kind.DATE_PATTERN, m.group(1), "}", List.of());
         }
         if ((m = ZONED_ZONE.matcher(inner)).matches()) {
             return new SimpleCompletionContext(Kind.TIME_ZONE, m.group(1), ":", List.of());

@@ -523,8 +523,9 @@ public final class SimpleChecks {
      * An elvis operator inside ${...} that does not do what it looks like, as the message to report, or null. Without a
      * space on both sides it is not an operator but part of the function, so <tt>${header.offset ?:0}</tt> reads a
      * header named <tt>offset ?:0</tt>: the expression is valid and evaluates to null, which a model took for a form
-     * that works, wrote it into its SQL and got a BadSqlGrammarException (CAMEL-26401). With the spaces it is the
-     * operator from Camel 4.24, and an older Camel refuses it with "${ cannot accept ?:".
+     * that works, wrote it into its SQL and got a BadSqlGrammarException (CAMEL-26401). Camel refuses it itself since
+     * 4.25 (CAMEL-29204), so this is for an older Camel. With the spaces it is the operator from Camel 4.24, and an
+     * older Camel refuses it with "${ cannot accept ?:".
      * <p/>
      * The rewrite with the operator after the function comes first: it works in every version.
      *

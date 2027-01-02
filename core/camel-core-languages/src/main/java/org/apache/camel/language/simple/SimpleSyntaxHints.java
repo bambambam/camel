@@ -185,6 +185,34 @@ public final class SimpleSyntaxHints {
     private static final Set<String> VALUES_FUNCTIONS = Set.of("concat", "contains", "distinct", "list", "listAdd",
             "listRemove", "reverse", "shuffle", "substringAfter", "substringBefore", "substringBetween");
 
+    /**
+     * A header, variable or exchange property read by its name after a dot or a colon, where no other text can follow.
+     */
+    private static final String NAME = "(?:in\\.)?(?:headers?|variables?|exchangeProperty)[.:]";
+
+    /** An operator of symbols after a name, which is a part of the name without a space on both sides. */
+    private static final Pattern SYMBOL_IN_NAME = Pattern.compile(
+            "(!?" + NAME + "[\\w.:-]+)(\\s*)([=!<>~]*[=<>][=!<>~]*)(\\s*)(\\S.*)", Pattern.DOTALL);
+
+    /** A word after a name, before a value: the word is a part of the name when it is not an operator. */
+    private static final Pattern WORD_IN_NAME = Pattern.compile(
+            "!?" + NAME + "[\\w.:-]+\\s+(!?\\w+)\\s+(?:['\"\\d]|-\\d|\\$\\{|(?:true|false|null)\\b).*", Pattern.DOTALL);
+
+    /**
+     * A default value after a name, as other languages and the shell write it: ??, :-, a : and a quote, or ?: without
+     * spaces.
+     */
+    private static final Pattern DEFAULT_IN_NAME = Pattern.compile(
+            "(!?" + NAME + "[\\w.:-]*?\\w)(?:\\s*\\?\\?|\\?:|\\s+\\?:(?=\\S)|:-|:(?=['\"]))\\s*(\\S.*)", Pattern.DOTALL);
+
+    /** A default value after the name of an environment variable or a system property, where a : is not in the name. */
+    private static final Pattern DEFAULT_IN_ENV = Pattern.compile(
+            "(env|sys|sysenv)[.:](\\w[\\w.-]*?)(?:\\s*\\?\\?|\\?:|\\s+\\?:(?=\\S)|:-?)\\s*(\\S.*)", Pattern.DOTALL);
+
+    /** What to write for the operators of symbols that Simple does not have. */
+    private static final Map<String, String> SYMBOLS = Map.of("=", "==", "===", "==", "<>", "!=", "!==", "!=", "=!=", "!=",
+            "~=", "!=", "=<", "<=", "=>", ">=");
+
     private SimpleSyntaxHints() {
     }
 
@@ -356,12 +384,7 @@ public final class SimpleSyntaxHints {
         }
         String hint = known
                 ? calculation(braces ? head : "${" + head + "}", function.substring(at), false) : anyArithmetic(null);
-        Matcher named = NAMED_VALUE.matcher(function);
-        if (named.matches()) {
-            hint += ". A name with an operator in it is written in brackets: ${" + named.group(1) + "[" + named.group(2)
-                    + "]}";
-        }
-        return hint;
+        return hint + nameInBrackets(function);
     }
 
     /**
@@ -401,15 +424,112 @@ public final class SimpleSyntaxHints {
 
     /**
      * What to write for a function that gives an empty or wrong value without an error, as it is not read the way it
-     * looks: a method call with ? and no dot, the arguments of replace in the wrong order (CAMEL-29192), and a value
-     * without braces as the argument of a function (CAMEL-29198); null when it is fine.
+     * looks: a method call with ? and no dot, the arguments of replace in the wrong order (CAMEL-29192), a value
+     * without braces as the argument of a function (CAMEL-29198), and an operator or a default value that is read as a
+     * part of a name, or an expression as the separator of concat (CAMEL-29204); null when it is fine.
      */
     public static String wrongValue(String function) {
         String hint = nullSafeWithoutDot(function);
         if (hint == null) {
             hint = replaceArguments(function);
         }
-        return hint != null ? hint : valueWithoutBraces(function);
+        if (hint == null) {
+            hint = valueWithoutBraces(function);
+        }
+        if (hint == null) {
+            hint = defaultInName(function);
+        }
+        if (hint == null) {
+            hint = operatorInName(function);
+        }
+        return hint != null ? hint : concatSeparator(function);
+    }
+
+    /**
+     * What to write for an operator that Simple reads as a part of a name, as in ${header.x=='a'}, ${header.x = 'a'}
+     * and ${header.x eq 'a'}, or null when there is none. Simple would read a header of that name, so the value is
+     * always null, and a predicate always false, without an error (CAMEL-29204).
+     */
+    private static String operatorInName(String function) {
+        Matcher symbol = SYMBOL_IN_NAME.matcher(function);
+        if (symbol.matches()) {
+            String operator = symbol.group(3);
+            boolean known = PREDICATE_WORDS.contains(operator);
+            if (known && !symbol.group(2).isEmpty() && !symbol.group(4).isEmpty()) {
+                return null;
+            }
+            String write = known ? operator : SYMBOLS.get(operator);
+            if (write == null) {
+                return "there is no operator " + operator + ": operators are " + OPERATORS;
+            }
+            return (known ? "" : "there is no operator " + operator + ", and ")
+                   + "an operator is written with a space before and after it: ${" + symbol.group(1) + " " + write + " "
+                   + value(symbol.group(5)) + "}" + nameInBrackets(function);
+        }
+        Matcher word = WORD_IN_NAME.matcher(function);
+        String foreign = word.matches() ? foreignOperator(word.group(1)) : null;
+        return foreign != null ? "there is no operator " + word.group(1) + ": " + foreign + nameInBrackets(function) : null;
+    }
+
+    /**
+     * What to write for a default value that Simple reads as a part of a name, as in ${header.x ?? 'a'}, ${header.x:-a}
+     * and ${env:X:a}, or null when there is none. The value is then always null, also when the header is there
+     * (CAMEL-29204). It is also null for ${header.x:a}, which can be the name of a header.
+     */
+    private static String defaultInName(String function) {
+        Matcher name = DEFAULT_IN_NAME.matcher(function);
+        Matcher env = DEFAULT_IN_ENV.matcher(function);
+        String written;
+        if (name.matches()) {
+            written = name.group(1) + " ?: " + value(name.group(2));
+        } else if (env.matches()) {
+            written = env.group(1) + "." + env.group(2) + " ?: " + value(env.group(3));
+        } else {
+            return null;
+        }
+        return "a default value is written with the operator ?: and a space before and after it: ${" + written + "}"
+               + nameInBrackets(function);
+    }
+
+    /** A value on the right hand side of an operator: a single word is text, and is written in quotes. */
+    private static String value(String text) {
+        return text.matches("(?!(?:true|false|null)$)[A-Za-z][\\w-]*") ? "'" + text + "'" : text;
+    }
+
+    /** How to read a header, variable or exchange property whose name has an operator in it. */
+    private static String nameInBrackets(String function) {
+        Matcher named = NAMED_VALUE.matcher(function);
+        return named.matches()
+                ? ". A name with an operator in it is written in brackets: ${" + named.group(1) + "[" + named.group(2) + "]}"
+                : "";
+    }
+
+    /**
+     * What to write for the three arguments of ${concat(exp,exp,separator)} when the separator has a function, as in
+     * ${concat(${header.a},'-',${header.b})}, or null when it has none. Simple takes the separator as text, and gives
+     * the text ${header.b} in the value without an error (CAMEL-29204).
+     */
+    private static String concatSeparator(String function) {
+        if (!function.startsWith("concat(") || !function.endsWith(")")) {
+            return null;
+        }
+        boolean[] top = topLevel(function);
+        for (int i = "concat(".length(); i < top.length; i++) {
+            if (top[i]) {
+                // more than one call, such as two of them with an operator between
+                return null;
+            }
+        }
+        String[] arguments
+                = SimpleFunctionHelper.splitArgumentsKeepQuotes(function.substring("concat(".length(), function.length() - 1));
+        if (arguments.length != 3 || arguments[2] == null || !arguments[2].contains("${")) {
+            return null;
+        }
+        String hint = "the last argument of concat(exp,exp,separator) is the separator, which is text: ";
+        if (arguments[0] != null && arguments[1] != null && !arguments[1].contains("${")) {
+            return hint + "${concat(" + arguments[0] + "," + arguments[2] + "," + arguments[1] + ")}";
+        }
+        return hint + "write the values after each other without concat, as in ${header.a}-${header.b}";
     }
 
     /**
@@ -822,7 +942,7 @@ public final class SimpleSyntaxHints {
             Map.entry("between", "write range: ${header.n} range '1..5' is between 1 and 5, both included"),
             Map.entry("isnull", "write is null: ${header.a} is null"),
             Map.entry("isnotnull", "write !is null: ${header.a} !is null"),
-            Map.entry("isempty", "write ${header.a.isEmpty()}, or ${header.a} == ''"));
+            Map.entry("isempty", "write ${isEmpty(${header.a})}, which is also true when there is no such header"));
 
     /** The operators that not may come before in other languages, and what Simple writes (CAMEL-28481). */
     private static final Map<String, String> FOREIGN_NEGATED = Map.ofEntries(

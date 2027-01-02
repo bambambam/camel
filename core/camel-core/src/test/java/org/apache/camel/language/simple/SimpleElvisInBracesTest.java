@@ -120,10 +120,13 @@ public class SimpleElvisInBracesTest extends LanguageTestSupport {
         // an operator counts only with a space on both sides, outside the braces and inside them
         assertExpression("${header.missing} ?:10", " ?:10");
         assertExpression("${header.missing}?: 10", "?: 10");
-        assertExpression("${header.missing ?:10}", null);
-        assertExpression("${header.missing?: 10}", null);
         exchange.getIn().setHeader("missing ?:10", "a header of that name");
-        assertExpression("${header.missing ?:10}", "a header of that name");
+        assertExpression("${header[missing ?:10]}", "a header of that name");
+        // as the name of a header after a dot it gave null, also when the header was there (CAMEL-29204)
+        assertThatThrownBy(() -> assertExpression("${header.missing ?:10}", null))
+                .isInstanceOf(SimpleIllegalSyntaxException.class).hasMessageContaining("${header.missing ?: 10}");
+        assertThatThrownBy(() -> assertExpression("${header.missing?: 10}", null))
+                .isInstanceOf(SimpleIllegalSyntaxException.class).hasMessageContaining("${header.missing ?: 10}");
     }
 
     @Test

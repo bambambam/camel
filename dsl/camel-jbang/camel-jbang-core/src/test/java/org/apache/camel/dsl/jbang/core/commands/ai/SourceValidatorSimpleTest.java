@@ -799,8 +799,9 @@ class SourceValidatorSimpleTest {
     }
 
     /**
-     * CAMEL-26401: without a space on both sides the elvis operator inside ${...} is part of the function, so the
-     * expression is valid and evaluates to null; a model wrote this into its SQL and got a BadSqlGrammarException.
+     * CAMEL-26401: without a space on both sides the elvis operator inside ${...} is part of the function. The
+     * expression evaluated to null, and a model wrote this into its SQL and got a BadSqlGrammarException. Camel refuses
+     * it since 4.25 (CAMEL-29204).
      */
     @Test
     void anElvisWithoutItsSpacesInsideAFunctionIsReported() {
@@ -812,10 +813,8 @@ class SourceValidatorSimpleTest {
                           simple: "LIMIT :#${header.offset ?:0}, :#${header.limit ?:10}"
                 """, catalog);
         assertThat(msgs).hasSize(1);
-        assertThat(msgs.get(0)).startsWith("Line 5: `${header.offset ?:0}` reads a header named 'offset ?:0': the elvis"
-                                           + " operator needs a space on both sides and goes after the function:"
-                                           + " `${header.offset} ?: 0` (from Camel 4.24 also `${header.offset ?: 0}`")
-                .endsWith("; the same for ${header.limit ?:10}");
+        assertThat(msgs.get(0)).startsWith("Line 5: Simple syntax error: ${header.offset ?:0}: a default value is written")
+                .endsWith("${header.offset ?: 0}");
     }
 
     @Test
@@ -873,8 +872,8 @@ class SourceValidatorSimpleTest {
                                 message: "Limit ${header.limit ?:10}"
                 """, catalog);
         assertThat(msgs).hasSize(2);
-        assertThat(msgs.get(0)).startsWith("Line 5: `${header.n ?:0}` reads a header named 'n ?:0'");
-        assertThat(msgs.get(1)).startsWith("Line 8: `${header.limit ?:10}` reads a header named 'limit ?:10'");
+        assertThat(msgs.get(0)).startsWith("Line 5: Simple syntax error: ${header.n ?:0}: a default value");
+        assertThat(msgs.get(1)).startsWith("Line 8: Simple syntax error: ${header.limit ?:10}: a default value");
     }
 
     @Test

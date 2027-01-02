@@ -206,7 +206,7 @@ The xref:camel-jbang-tui-local-models.adoc#_ollama_tab[Ollama tab] shows the req
 10 requests, and in red with `limit` as its reason at the limit. The total time is yellow from 30 seconds, and orange
 from a minute.
 
-[summary="Simple expressions of an answer are checked against the catalog and sent back once; unknown keys and options in code blocks are marked",summary-hash=6f0b75fd]
+[summary="Simple expressions of an answer are checked against the catalog and sent back once; unknown keys and options in code blocks are marked",summary-hash=350a6cdf]
 === How answers are checked
 
 What the model says is checked like what it writes. A file goes through the validator before `camel_write_file` writes it.
@@ -240,8 +240,7 @@ shown without the EIP
 |===
 
 A small model tends to get the operator of a simple expression wrong: a fallback without its quotes
-(`${header.user ?: Guest}`), or an elvis operator without its spaces (`${header.user ?:'Guest'}` reads a header named
-`user ?:'Guest'`).
+(`${header.user ?: Guest}`), or an elvis operator without its spaces (`${header.user ?:'Guest'}`).
 
 In a code block, these do not exist, for example:
 

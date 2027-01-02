@@ -127,21 +127,15 @@ class ExpressionEvaluatorTest {
     }
 
     @Test
-    void anElvisWithoutItsSpacesIsTheNote() {
+    void anElvisWithoutItsSpacesIsAnError() {
+        // it was null without an error before Camel 4.25 (CAMEL-29204)
         JsonObject value = ExpressionEvaluator.evaluate(new ToolContext(), "simple", "${header.offset ?:0}", null);
-        assertEquals("ok", value.getString("status"));
-        assertTrue(value.getBoolean("nullResult"));
-        assertTrue(value.getString("note").startsWith(
-                "`${header.offset ?:0}` reads a header named 'offset ?:0': the elvis operator needs a space on both sides"
-                                                      + " and goes after the function: `${header.offset} ?: 0` (from Camel 4.24 also"
-                                                      + " `${header.offset ?: 0}`"),
-                value.getString("note"));
+        assertEquals("error", value.getString("status"));
+        assertTrue(value.toJson().contains("${header.offset ?: 0}"), value.toJson());
 
-        // a value that is not null is no help either: the fallback was never applied
         JsonObject text = ExpressionEvaluator.evaluate(new ToolContext(), "simple", "Limit ${header.limit?: 10}", null);
-        assertEquals("Limit ", text.getString("result"));
-        assertTrue(text.getString("note").contains("reads a header named 'limit?: 10'"), text.getString("note"));
-        assertTrue(text.getString("note").contains("`${header.limit} ?: 10`"), text.getString("note"));
+        assertEquals("error", text.getString("status"));
+        assertTrue(text.toJson().contains("${header.limit ?: 10}"), text.toJson());
     }
 
     @Test

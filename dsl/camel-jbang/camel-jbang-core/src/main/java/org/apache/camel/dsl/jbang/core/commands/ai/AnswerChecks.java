@@ -186,7 +186,7 @@ public final class AnswerChecks {
                         problems.put(placeholder, new Problem(placeholder, error));
                     }
                 } else {
-                    // valid, and still not what it looks like: ${header.offset ?:0} reads a header named 'offset ?:0'
+                    // valid, and still not for this version of Camel: ${header.offset ?: 0} needs Camel 4.24
                     String elvis = SimpleChecks.elvisInsideFunction(placeholder, catalog.getCatalogVersion());
                     if (elvis != null) {
                         problems.put(placeholder, new Problem(placeholder, elvis));

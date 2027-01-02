@@ -462,8 +462,8 @@ public final class SimpleConstants {
     @Metadata(description = "Performs a string concat using two expressions (message body as default) with optional separator",
               label = "string", javaType = "String", displayName = "Concat",
               examples = {
-                      "${concat('Hello',' ','World')} -> Hello World",
-                      "${concat(${header.first},' ',${header.last})} -> John Doe" },
+                      "${concat('Hello','World',' ')} -> Hello World",
+                      "${concat(${header.first},${header.last},' ')} -> John Doe" },
               annotations = {
                       "param=exp:Object:required::First expression",
                       "param=exp:Object:required::Second expression",
@@ -528,14 +528,14 @@ public final class SimpleConstants {
     @Metadata(description = "Formats the date to a String using the given date pattern, and with support for timezone. Supported commands are: `now` for current timestamp, `exchangeCreated` for the timestamp when the current exchange was created, `header.xxx` to use the Long/Date object in the header with the key xxx. `variable.xxx` to use the Long/Date in the variable with the key xxx. `exchangeProperty.xxx` to use the Long/Date object in the exchange property with the key xxx. `file` for the last modified timestamp of the file (available with a File consumer). Command accepts offsets such as: `now-24h` or `header.xxx+1h` or even `now+1h30m-100`.",
               label = "date", javaType = "String", displayName = "Date Formatter",
               examples = {
-                      "${date-with-timezone(now:UTC:yyyy-MM-dd)} -> 2025-01-15",
-                      "${date-with-timezone(now:Europe/Paris:HH:mm)} -> 14:30",
-                      "${date-with-timezone(header.myDate:UTC:yyyy-MM-dd'T'HH:mm:ss)} -> 2025-01-15T10:30:00" },
+                      "${date-with-timezone:now:UTC:yyyy-MM-dd} -> 2025-01-15",
+                      "${date-with-timezone:now:Europe/Paris:HH:mm} -> 14:30",
+                      "${date-with-timezone:header.myDate:UTC:yyyy-MM-dd'T'HH:mm:ss} -> 2025-01-15T10:30:00" },
               annotations = {
                       "param=command:String:required::The date command (now, exchangeCreated, header.xxx, variable.xxx, file). Supports offsets",
                       "param=timezone:String:optional::The timezone (e.g. UTC, Europe/Paris, America/New_York)",
                       "param=pattern:String:optional::The date pattern using java.text.SimpleDateFormat syntax" })
-    public static final String DATE_WITH_TIMEZONE = "date-with-timezone(command:timezone:pattern)";
+    public static final String DATE_WITH_TIMEZONE = "date-with-timezone:command:timezone:pattern";
 
     /**
      * Returns a set of all the values with duplicates removed
@@ -844,7 +844,7 @@ public final class SimpleConstants {
                             + " string, number, true, false or null.",
               label = "condition,json", javaType = "boolean", displayName = "Is Valid JSON",
               examples = {
-                      "${isValidJson('{\"id\": 1}')} -> true", "${isValidJson('{\"id\": 1,}')} -> false // trailing comma" },
+                      "${isValidJson('[1, 2]')} -> true", "${isValidJson('[1, 2')} -> false" },
               annotations = { "param=exp:Object:optional:body:The expression. When omitted uses the message body" })
     public static final String IS_VALID_JSON = "isValidJson(exp)";
 
@@ -1575,7 +1575,7 @@ public final class SimpleConstants {
     @Metadata(description = "What kind of type is the value (null,number,string,boolean,array,object)",
               label = "core", javaType = "String", displayName = "Kind of Type",
               examples = {
-                      "${kindOfType('Hello')} -> string", "${kindOfType(123)} -> number",
+                      "${kindOfType('Hello')} -> string", "${kindOfType(${header.total})} -> number",
                       "${kindOfType(${null})} -> null" },
               annotations = { "param=exp:Object:optional:body:The expression. When omitted uses the message body" })
     public static final String KIND_OF_TYPE = "kindOfType(exp)";

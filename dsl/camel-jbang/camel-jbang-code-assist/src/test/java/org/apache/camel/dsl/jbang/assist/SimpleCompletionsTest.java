@@ -102,13 +102,13 @@ class SimpleCompletionsTest {
         assertThat(c.prefix()).isEqualTo("yyyy");
         assertThat(c.closing()).isEqualTo("}");
 
-        assertThat(at("${date-with-timezone(no").kind()).isEqualTo(SimpleCompletionContext.Kind.DATE_COMMAND);
-        c = at("${date-with-timezone(now:Eur");
+        assertThat(at("${date-with-timezone:no").kind()).isEqualTo(SimpleCompletionContext.Kind.DATE_COMMAND);
+        c = at("${date-with-timezone:now:Eur");
         assertThat(c.kind()).isEqualTo(SimpleCompletionContext.Kind.TIME_ZONE);
         assertThat(c.closing()).isEqualTo(":");
-        c = at("${date-with-timezone(now:UTC:HH");
+        c = at("${date-with-timezone:now:UTC:HH");
         assertThat(c.kind()).isEqualTo(SimpleCompletionContext.Kind.DATE_PATTERN);
-        assertThat(c.closing()).isEqualTo(")}");
+        assertThat(c.closing()).isEqualTo("}");
 
         c = at("${bean:my");
         assertThat(c.kind()).isEqualTo(SimpleCompletionContext.Kind.BEAN);
@@ -123,7 +123,7 @@ class SimpleCompletionsTest {
     void theValuesOfTheArguments() {
         assertThat(keys(at("${date:"), SimpleCompletions.Project.NONE)).contains("now", "exchangeCreated", "header.");
         assertThat(keys(at("${date:now:"), SimpleCompletions.Project.NONE)).contains("yyyy-MM-dd", "HH:mm:ss");
-        List<String> zones = keys(at("${date-with-timezone(now:"), SimpleCompletions.Project.NONE);
+        List<String> zones = keys(at("${date-with-timezone:now:"), SimpleCompletions.Project.NONE);
         assertThat(zones.get(0)).isEqualTo("UTC");
         assertThat(zones).contains("Europe/Paris");
 

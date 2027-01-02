@@ -124,13 +124,10 @@ class EvalInTheIntegrationTest {
 
     @Test
     void anElvisWithoutItsSpacesInTheIntegration() {
-        // CAMEL-26401: answered ok and without a result, which a model took for a form that works
-        JsonObject result = ExpressionEvaluator.evaluate(ctx(), "simple", "${header.missing ?:10}", null);
-
-        assertThat(result.getString("status")).isEqualTo("ok");
-        assertThat(result.getBoolean("nullResult")).isTrue();
-        assertThat(result.getString("note")).startsWith("`${header.missing ?:10}` reads a header named 'missing ?:10'")
-                .contains("goes after the function: `${header.missing} ?: 10`");
+        // CAMEL-26401: answered ok and without a result, which a model took for a form that works; an error since
+        // Camel 4.25 (CAMEL-29204)
+        assertThatThrownBy(() -> ExpressionEvaluator.evaluate(ctx(), "simple", "${header.missing ?:10}", null))
+                .hasMessageContaining("${header.missing ?: 10}");
     }
 
     @Test

@@ -49,12 +49,12 @@ class AnswerChecksTest {
 
     @Test
     void anElvisThatIsPartOfTheFunctionIsFound() {
-        // valid, and a header named 'user ?:Guest' (CAMEL-26401)
+        // it was valid, and a header named 'user ?:Guest', before Camel 4.25 (CAMEL-26401, CAMEL-29204)
         List<AnswerChecks.Problem> problems
                 = AnswerChecks.checkSimple("Use `${header.user ?:Guest}` to fall back to a guest name.", CATALOG);
         assertThat(problems).hasSize(1);
-        assertThat(problems.get(0).error()).contains("reads a header named 'user ?:Guest'")
-                .contains("`${header.user} ?: 'Guest'`");
+        assertThat(problems.get(0).error()).contains("a default value is written with the operator ?:")
+                .contains("${header.user ?: 'Guest'}");
         // with its spaces it is the elvis operator, since Camel 4.24
         assertThat(AnswerChecks.checkSimple("Use `${header.user ?: 'Guest'}`.", CATALOG)).isEmpty();
     }

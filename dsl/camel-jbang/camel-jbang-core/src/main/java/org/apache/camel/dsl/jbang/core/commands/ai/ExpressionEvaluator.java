@@ -587,12 +587,13 @@ public final class ExpressionEvaluator {
     /**
      * Says that a value is null, and why it may be. An answer that leaves out null fields (the MCP server does) has no
      * result then, which a model read as a form that works: it wrote ${header.offset ?:0} into its SQL, which reads a
-     * header named 'offset ?:0' (CAMEL-26401). An elvis operator inside ${...} that the Camel of the evaluation does
-     * not read as one is the note, also when the value is not null or the evaluation failed. So is a number added
-     * inside ${...}: for ${exchangeProperty.CamelLoopIndex + 1001} the note said the property is not set, and the model
-     * wrote the expression into its route, where the property is set and the function was still empty (it fails since
-     * 4.25, CAMEL-28680; local-model benchmark, qwen4, Dec 2026, contracts-soap-client step 1). A path that finds
-     * nothing in the body says what the body has there instead ({@link #pathNote(Request, JsonObject)}).
+     * header named 'offset ?:0' (CAMEL-26401; it fails since 4.25, CAMEL-29204). An elvis operator inside ${...} that
+     * the Camel of the evaluation does not read as one is the note, also when the value is not null or the evaluation
+     * failed. So is a number added inside ${...}: for ${exchangeProperty.CamelLoopIndex + 1001} the note said the
+     * property is not set, and the model wrote the expression into its route, where the property is set and the
+     * function was still empty (it fails since 4.25, CAMEL-28680; local-model benchmark, qwen4, Dec 2026,
+     * contracts-soap-client step 1). A path that finds nothing in the body says what the body has there instead
+     * ({@link #pathNote(Request, JsonObject)}).
      */
     static void addNullAndElvisNotes(ToolContext ctx, JsonObject result, Request r) {
         addNullAndElvisNotes(ctx, result, r, null);
