@@ -365,7 +365,7 @@ public interface LangChain4jEmbeddingStoreEndpointBuilderFactory {
          * vector database).
          * 
          * Category: database,ai
-         * Since: 4.14
+         * Since: 4.15
          * Maven coordinates: org.apache.camel:camel-langchain4j-embeddingstore
          * 
          * @return the dsl builder for the headers' name.
@@ -379,7 +379,7 @@ public interface LangChain4jEmbeddingStoreEndpointBuilderFactory {
          * vector database).
          * 
          * Category: database,ai
-         * Since: 4.14
+         * Since: 4.15
          * Maven coordinates: org.apache.camel:camel-langchain4j-embeddingstore
          * 
          * Syntax: <code>langchain4j-embeddingstore:embeddingStoreId</code>
@@ -401,7 +401,7 @@ public interface LangChain4jEmbeddingStoreEndpointBuilderFactory {
          * vector database).
          * 
          * Category: database,ai
-         * Since: 4.14
+         * Since: 4.15
          * Maven coordinates: org.apache.camel:camel-langchain4j-embeddingstore
          * 
          * Syntax: <code>langchain4j-embeddingstore:embeddingStoreId</code>

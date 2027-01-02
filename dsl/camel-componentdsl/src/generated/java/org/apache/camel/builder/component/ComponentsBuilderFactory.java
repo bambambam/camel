@@ -3588,7 +3588,7 @@ public interface ComponentsBuilderFactory {
      * vector database).
      * 
      * Category: database,ai
-     * Since: 4.14
+     * Since: 4.15
      * Maven coordinates: org.apache.camel:camel-langchain4j-embeddingstore
      * 
      * &#64;return the dsl builder

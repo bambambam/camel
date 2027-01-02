@@ -3,7 +3,7 @@
 :shortname: langchain4j-embeddingstore
 :artifactid: camel-langchain4j-embeddingstore
 :description: Add, remove and search embeddings in a LangChain4j embedding store (a vector database).
-:since: 4.14
+:since: 4.15
 :supportlevel: Stable
 :tabs-sync-option:
 :component-header: Only producer is supported

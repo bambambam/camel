@@ -34,7 +34,7 @@ import org.apache.camel.support.DefaultEndpoint;
  * Add, remove and search embeddings in a LangChain4j embedding store (a vector database).
  */
 @UriEndpoint(
-             firstVersion = "4.14.0",
+             firstVersion = "4.15.0",
              scheme = LangChain4jEmbeddingStore.SCHEME,
              title = "LangChain4j Embedding Store",
              syntax = "langchain4j-embeddingstore:embeddingStoreId",

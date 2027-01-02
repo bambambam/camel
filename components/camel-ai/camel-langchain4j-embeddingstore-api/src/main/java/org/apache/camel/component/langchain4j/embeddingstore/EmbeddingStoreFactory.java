@@ -28,7 +28,7 @@ import org.apache.camel.CamelContextAware;
  * registry components.
  * </p>
  *
- * @since 4.14.0
+ * @since 4.15.0
  */
 public interface EmbeddingStoreFactory extends CamelContextAware {
 
