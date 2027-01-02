@@ -9,56 +9,16 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The XJ component allows you to convert XML and JSON documents directly forth and back without the need of
-intermediate java objects. You can even specify an XSLT stylesheet to convert directly to the target
-JSON / XML (domain) model.
+Make XML from JSON, and JSON from XML, without Java objects in between. Without more, the names stay the same. With an XSLT stylesheet, you decide how the result looks.
 
 TIP: Is this the right one? See xref:manual::choosing.adoc#_transforming_a_message[Which one should I use] for transformations.
 
 include::partial$component-facts.adoc[]
 
-[summary="xj:templateName, transformDirection XML2JSON or JSON2XML required; identity stylesheet; XSLT options that differ: allowStAX, useJsonBody, output=DOM",summary-hash=76f6746c]
-== URI format
+[summary="xj:identity with transformDirection=XML2JSON turns an XML order into JSON; attributes and elements become names, repeated elements an array",summary-hash=15390efb]
+== [[_usage]]Example
 
-----
-xj:templateName?transformDirection=XML2JSON|JSON2XML[&options]
-----
-
-include::partial$component-options-links.adoc[]
-
-[TIP]
-====
-*More documentation*
-
-The XJ component extends the XSLT component, and therefore it supports all options provided by the XSLT
-component as well. At least look at the XSLT component documentation how to configure the xsl template.
-====
-
-The *transformDirection* option is mandatory and must be either XML2JSON or JSON2XML.
-
-The *templateName* (the `resourceUri` option) can be `identity` to use the built-in _identity transform_
-stylesheet instead of your own.
-
-Some options inherited from the XSLT component work differently in XJ:
-
-* `allowStAX` is not an option of XJ, which always uses StAX: a URI that sets it still works, but it has no effect.
-* `useJsonBody` has no effect with `transformDirection=JSON2XML`, as XJ reads the JSON body itself. With
-  `transformDirection=XML2JSON` it converts a JSON body to the XML representation of the XPath function
-  `json-to-xml()` before the transformation.
-* `output=DOM` is not supported with `transformDirection=XML2JSON`: the endpoint fails to start.
-* `resultHandlerFactory` is used instead of the `output` option, in both directions. With
-  `transformDirection=XML2JSON` the custom result handler gets the XML that the stylesheet writes, not JSON.
-
-
-[summary="Converting JSON to XML and XML to JSON, with the identity transform or a stylesheet, and the xj:type hints",summary-hash=e3b0c442]
-== Usage
-
-[summary="Identity JSON2XML output with xj:name and xj:type attributes on object elements; stylesheets that flatten or keep the structure; Java, XML, YAML",summary-hash=77a98de9]
-=== Converting JSON to XML
-
-The following route does an "identity" transform of the message because no xslt stylesheet is given. In the context of
-XML to XML transformations, "Identity" transform means that the output document is just a copy of the input document.
-In the case of XJ, it means it transforms the JSON document to an equivalent XML representation.
+Make JSON from each XML file:
 
 [tabs]
 ====
@@ -66,8 +26,9 @@ Java::
 +
 [source,java]
 ----
-from("direct:start")
-    .to("xj:identity?transformDirection=JSON2XML");
+from("file:orders")
+    .to("xj:identity?transformDirection=XML2JSON")
+    .to("file:out?fileName=${file:name.noext}.json");
 ----
 
 XML::
@@ -75,8 +36,9 @@ XML::
 [source,xml]
 ----
 <route>
-  <from uri="direct:start"/>
-  <to uri="xj:identity?transformDirection=JSON2XML"/>
+  <from uri="file:orders"/>
+  <to uri="xj:identity?transformDirection=XML2JSON"/>
+  <to uri="file:out?fileName=${file:name.noext}.json"/>
 </route>
 ----
 
@@ -86,224 +48,45 @@ YAML::
 ----
 - route:
     from:
-      uri: direct:start
+      uri: file:orders
       steps:
         - to:
             uri: xj:identity
             parameters:
-              transformDirection: JSON2XML
+              transformDirection: XML2JSON
+        - to:
+            uri: file:out
+            parameters:
+              fileName: "${file:name.noext}.json"
 ----
 ====
 
-Sample:
+.orders/1.xml
+[source,xml]
+----
+<order id="4711">
+  <customer>Ann</customer>
+  <item name="Pen" price="2.5" quantity="2"/>
+  <item name="Lamp" price="25" quantity="1"/>
+  <item name="Ink" price="6" quantity="3"/>
+</order>
+----
 
-The input:
-
+.out/1.json, with line breaks added
 [source,json]
 ----
-{
-  "firstname": "camel",
-  "lastname": "apache",
-  "personalnumber": 42,
-  "active": true,
-  "ranking": 3.1415926,
-  "roles": [
-    "a",
-    {
-      "x": null
-    }
-  ],
-  "state": {
-    "needsWater": true
-  }
-}
+{"id":"4711","customer":"Ann",
+ "item":[{"name":"Pen","price":"2.5","quantity":"2"},
+         {"name":"Lamp","price":"25","quantity":"1"},
+         {"name":"Ink","price":"6","quantity":"3"}]}
 ----
 
-Will output:
+* `identity` means that there is no stylesheet of your own
+* XML does not say what is a number, so all values are text. A stylesheet can change this, see <<_converting_xml_to_json>>
+* An element that comes more than once becomes an array. An order with only one item has no array, and a stylesheet can change this too
 
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8"?>
-<object xmlns:xj="http://camel.apache.org/component/xj" xj:type="object">
-    <object xj:name="firstname" xj:type="string">camel</object>
-    <object xj:name="lastname" xj:type="string">apache</object>
-    <object xj:name="personalnumber" xj:type="int">42</object>
-    <object xj:name="active" xj:type="boolean">true</object>
-    <object xj:name="ranking" xj:type="float">3.1415926</object>
-    <object xj:name="roles" xj:type="array">
-        <object xj:type="string">a</object>
-        <object xj:type="object">
-            <object xj:name="x" xj:type="null">null</object>
-        </object>
-    </object>
-    <object xj:name="state" xj:type="object">
-        <object xj:name="needsWater" xj:type="boolean">true</object>
-    </object>
-</object>
-----
-
-As can be seen in the output above, XJ writes some metadata in the resulting xml that can be used in further processing:
-
-* XJ metadata nodes are always in the `http://camel.apache.org/component/xj` namespace.
-* JSON key names are placed in the xj:name attribute.
-* The parsed JSON type can be found in the xj:type attribute. The above example already contains all possible types.
-* Generated XML elements are always named "object".
-
-Now we can apply a stylesheet, e.g.:
-
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8" ?>
-<xsl:stylesheet version="1.0"
-                xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-                xmlns:xj="http://camel.apache.org/component/xj"
-                exclude-result-prefixes="xj">
-
-    <xsl:output omit-xml-declaration="no" encoding="UTF-8" method="xml" indent="yes"/>
-
-    <xsl:template match="/">
-        <person>
-            <xsl:apply-templates select="//object"/>
-        </person>
-    </xsl:template>
-
-    <xsl:template match="object[@xj:type != 'object' and @xj:type != 'array' and string-length(@xj:name) > 0]">
-        <xsl:variable name="name" select="@xj:name"/>
-        <xsl:element name="{$name}">
-            <xsl:value-of select="text()"/>
-        </xsl:element>
-    </xsl:template>
-
-    <xsl:template match="@*|node()"/>
-</xsl:stylesheet>
-----
-
-To the above sample by specifying the template on the endpoint:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("direct:start")
-    .to("xj:com/example/json2xml.xsl?transformDirection=JSON2XML");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="direct:start"/>
-  <to uri="xj:com/example/json2xml.xsl?transformDirection=JSON2XML"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: direct:start
-      steps:
-        - to:
-            uri: xj:com/example/json2xml.xsl
-            parameters:
-              transformDirection: JSON2XML
-----
-====
-
-And get the following output:
-
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8"?>
-<person>
-    <firstname>camel</firstname>
-    <lastname>apache</lastname>
-    <personalnumber>42</personalnumber>
-    <active>true</active>
-    <ranking>3.1415926</ranking>
-    <x>null</x>
-    <needsWater>true</needsWater>
-</person>
-----
-
-This stylesheet keeps only the values that have a name, and flattens the nested objects and arrays:
-`x` and `needsWater` become direct children of `<person>`, the `roles` and `state` levels are lost,
-and the array item `a`, which has no name, is dropped.
-
-To keep the structure, use a stylesheet that also turns the objects and arrays into elements,
-and gives each array item, which has no name, an `<item>` element:
-
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8" ?>
-<xsl:stylesheet version="1.0"
-                xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-                xmlns:xj="http://camel.apache.org/component/xj"
-                exclude-result-prefixes="xj">
-
-    <xsl:output omit-xml-declaration="no" encoding="UTF-8" method="xml" indent="yes"/>
-
-    <xsl:template match="/object">
-        <person>
-            <xsl:apply-templates select="object"/>
-        </person>
-    </xsl:template>
-
-    <!-- a value with a name becomes an element of that name, an array item without a name an <item> element -->
-    <xsl:template match="object">
-        <xsl:variable name="name">
-            <xsl:choose>
-                <xsl:when test="string-length(@xj:name) > 0">
-                    <xsl:value-of select="@xj:name"/>
-                </xsl:when>
-                <xsl:otherwise>item</xsl:otherwise>
-            </xsl:choose>
-        </xsl:variable>
-        <xsl:element name="{$name}">
-            <xsl:choose>
-                <xsl:when test="@xj:type = 'object' or @xj:type = 'array'">
-                    <xsl:apply-templates select="object"/>
-                </xsl:when>
-                <xsl:otherwise>
-                    <xsl:value-of select="text()"/>
-                </xsl:otherwise>
-            </xsl:choose>
-        </xsl:element>
-    </xsl:template>
-</xsl:stylesheet>
-----
-
-With the same input, this gives:
-
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8"?>
-<person>
-    <firstname>camel</firstname>
-    <lastname>apache</lastname>
-    <personalnumber>42</personalnumber>
-    <active>true</active>
-    <ranking>3.1415926</ranking>
-    <roles>
-        <item>a</item>
-        <item>
-            <x>null</x>
-        </item>
-    </roles>
-    <state>
-        <needsWater>true</needsWater>
-    </state>
-</person>
-----
-
-
-[summary="Identity XML2JSON rules: root object, element names as keys, repeated elements as arrays; a stylesheet adding xj:type and xj:name hints for typed JSON",summary-hash=c150f115]
-=== Converting XML to JSON
+[summary="Identity XML2JSON rules: root object, element names as keys, repeated elements as arrays; a stylesheet adding xj:type and xj:name hints for typed JSON",summary-hash=8c79fe89]
+== Converting XML to JSON
 
 Based on the explanations above, an _identity_ transform will be performed when no stylesheet is given:
 
@@ -391,13 +174,13 @@ You may have noted that the input XML and output JSON are very similar to the ex
 although nothing special is done here. We only transformed an arbitrary XML document to JSON.
 XJ uses the following rules by default:
 
-* The XML root element can be named somehow, it will always end in a JSON root object declaration `{}`
+* The XML root element can have any name. It always becomes the JSON object `{}` around all the rest
 * The JSON key name is the name of the XML element
 * If there is a name clash as in `<roles>` above where two `<entry>` elements exist a json array will be generated.
 * XML elements with text-only-child-nodes will result in the usual key/string-value pair. Mixed content elements
 result in a key/child-object pair as seen in `<state>` above.
 
-Now we can apply again a stylesheet, e.g.:
+Now we can use a stylesheet:
 
 [source,xml]
 ----
@@ -466,7 +249,7 @@ Now we can apply again a stylesheet, e.g.:
 </xsl:stylesheet>
 ----
 
-to the sample above by specifying the template on the endpoint:
+Name it on the endpoint:
 
 [tabs]
 ====
@@ -503,7 +286,7 @@ YAML::
 ----
 ====
 
-and get the following output:
+The result is:
 
 [source,json]
 ----
@@ -527,7 +310,7 @@ and get the following output:
 
 Note, this transformation resulted in exactly the same JSON document as we used as input to the _json2xml_ conversion.
 What did the stylesheet do? We just gave some hints to XJ on how to write the JSON document. The following XML
-document is that what is passed to XJ after XSL transformation:
+document is what is passed to XJ after XSL transformation:
 
 [source,xml]
 ----
@@ -553,7 +336,80 @@ document is that what is passed to XJ after XSL transformation:
 In the stylesheet we just provided the minimal required type hints to get the same result.
 The supported type hints are exactly the same as XJ writes to an XML document when converting from json to xml.
 
-In the end, that means that we can feed back in the result document from the JSON to XML transformation sample above:
+So the XML that JSON2XML makes also works as the input here, and gives the same JSON again.
+
+In your stylesheet:
+
+* xj:type lets you specify exactly the desired output type
+* xj:name lets you overrule the JSON key name.
+
+This is required when you want to generate key names that contain chars that aren't allowed in XML element names.
+
+[summary="Identity JSON2XML output with xj:name and xj:type attributes on object elements; stylesheets that flatten or keep the structure; Java, XML, YAML",summary-hash=8d729cd1]
+== Converting JSON to XML
+
+The following route does an "identity" transform of the message because no xslt stylesheet is given. In the context of
+XML to XML transformations, "Identity" transform means that the output document is just a copy of the input document.
+In the case of XJ, it means it transforms the JSON document to an equivalent XML representation.
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:start")
+    .to("xj:identity?transformDirection=JSON2XML");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:start"/>
+  <to uri="xj:identity?transformDirection=JSON2XML"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:start
+      steps:
+        - to:
+            uri: xj:identity
+            parameters:
+              transformDirection: JSON2XML
+----
+====
+
+This input:
+
+[source,json]
+----
+{
+  "firstname": "camel",
+  "lastname": "apache",
+  "personalnumber": 42,
+  "active": true,
+  "ranking": 3.1415926,
+  "roles": [
+    "a",
+    {
+      "x": null
+    }
+  ],
+  "state": {
+    "needsWater": true
+  }
+}
+----
+
+gives:
 
 [source,xml]
 ----
@@ -576,37 +432,167 @@ In the end, that means that we can feed back in the result document from the JSO
 </object>
 ----
 
-and get the same output again:
+As can be seen in the output above, XJ writes some metadata in the resulting xml that can be used in further processing:
 
-[source,json]
+* XJ metadata nodes are always in the `http://camel.apache.org/component/xj` namespace.
+* JSON key names are placed in the xj:name attribute.
+* The parsed JSON type can be found in the xj:type attribute. The above example already contains all possible types.
+* Generated XML elements are always named "object".
+
+Now we can use a stylesheet:
+
+[source,xml]
 ----
-{
-  "firstname": "camel",
-  "lastname": "apache",
-  "personalnumber": 42,
-  "active": true,
-  "ranking": 3.1415926,
-  "roles": [
-    "a",
-    {
-      "x": null
-    }
-  ],
-  "state": {
-    "needsWater": true
-  }
-}
+<?xml version="1.0" encoding="UTF-8" ?>
+<xsl:stylesheet version="1.0"
+                xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                xmlns:xj="http://camel.apache.org/component/xj"
+                exclude-result-prefixes="xj">
+
+    <xsl:output omit-xml-declaration="no" encoding="UTF-8" method="xml" indent="yes"/>
+
+    <xsl:template match="/">
+        <person>
+            <xsl:apply-templates select="//object"/>
+        </person>
+    </xsl:template>
+
+    <xsl:template match="object[@xj:type != 'object' and @xj:type != 'array' and string-length(@xj:name) > 0]">
+        <xsl:variable name="name" select="@xj:name"/>
+        <xsl:element name="{$name}">
+            <xsl:value-of select="text()"/>
+        </xsl:element>
+    </xsl:template>
+
+    <xsl:template match="@*|node()"/>
+</xsl:stylesheet>
 ----
 
-As seen in the example above:
+Name it on the endpoint:
 
-* xj:type lets you specify exactly the desired output type
-* xj:name lets you overrule the JSON key name.
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:start")
+    .to("xj:com/example/json2xml.xsl?transformDirection=JSON2XML");
+----
 
-This is required when you want to generate key names that contain chars that aren't allowed in XML element names.
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:start"/>
+  <to uri="xj:com/example/json2xml.xsl?transformDirection=JSON2XML"/>
+</route>
+----
 
-[summary="Table of xj:type values: object, array, string, int, float, boolean and null",summary-hash=3ad351f6]
-=== Available type hints
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:start
+      steps:
+        - to:
+            uri: xj:com/example/json2xml.xsl
+            parameters:
+              transformDirection: JSON2XML
+----
+====
+
+The result is:
+
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<person>
+    <firstname>camel</firstname>
+    <lastname>apache</lastname>
+    <personalnumber>42</personalnumber>
+    <active>true</active>
+    <ranking>3.1415926</ranking>
+    <x>null</x>
+    <needsWater>true</needsWater>
+</person>
+----
+
+This stylesheet keeps only the values that have a name, and flattens the nested objects and arrays:
+`x` and `needsWater` become direct children of `<person>`, the `roles` and `state` levels are lost,
+and the array item `a`, which has no name, is dropped.
+
+To keep the structure, use a stylesheet that also turns the objects and arrays into elements,
+and gives each array item, which has no name, an `<item>` element:
+
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8" ?>
+<xsl:stylesheet version="1.0"
+                xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                xmlns:xj="http://camel.apache.org/component/xj"
+                exclude-result-prefixes="xj">
+
+    <xsl:output omit-xml-declaration="no" encoding="UTF-8" method="xml" indent="yes"/>
+
+    <xsl:template match="/object">
+        <person>
+            <xsl:apply-templates select="object"/>
+        </person>
+    </xsl:template>
+
+    <!-- a value with a name becomes an element of that name, an array item without a name an <item> element -->
+    <xsl:template match="object">
+        <xsl:variable name="name">
+            <xsl:choose>
+                <xsl:when test="string-length(@xj:name) > 0">
+                    <xsl:value-of select="@xj:name"/>
+                </xsl:when>
+                <xsl:otherwise>item</xsl:otherwise>
+            </xsl:choose>
+        </xsl:variable>
+        <xsl:element name="{$name}">
+            <xsl:choose>
+                <xsl:when test="@xj:type = 'object' or @xj:type = 'array'">
+                    <xsl:apply-templates select="object"/>
+                </xsl:when>
+                <xsl:otherwise>
+                    <xsl:value-of select="text()"/>
+                </xsl:otherwise>
+            </xsl:choose>
+        </xsl:element>
+    </xsl:template>
+</xsl:stylesheet>
+----
+
+With the same input, this gives:
+
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<person>
+    <firstname>camel</firstname>
+    <lastname>apache</lastname>
+    <personalnumber>42</personalnumber>
+    <active>true</active>
+    <ranking>3.1415926</ranking>
+    <roles>
+        <item>a</item>
+        <item>
+            <x>null</x>
+        </item>
+    </roles>
+    <state>
+        <needsWater>true</needsWater>
+    </state>
+</person>
+----
+
+[summary="Table of xj:type values: object, array, string, int, float, boolean and null",summary-hash=a4db9a66]
+== Available type hints
 
 [width="100%",cols="2,4",options="header"]
 |===
@@ -619,6 +605,30 @@ This is required when you want to generate key names that contain chars that are
 | `boolean` | Generate a JSON boolean
 | `null` | Generate an empty value using the word null
 |===
+
+[summary="transformDirection is required; all options of the XSLT component work; allowStAX, useJsonBody, output=DOM and resultHandlerFactory differ",summary-hash=a6069411]
+== The Options of XSLT
+
+XJ is built on the xref:xslt-component.adoc[XSLT] component, and has the same options. Its page shows where the stylesheet can be, and how to give it values of the message. You always need `transformDirection`, with `XML2JSON` or `JSON2XML`.
+
+Some options inherited from the XSLT component work differently in XJ:
+
+* `allowStAX` is not an option of XJ, which always uses StAX: a URI that sets it still works, but it has no effect.
+* `useJsonBody` has no effect with `transformDirection=JSON2XML`, as XJ reads the JSON body itself. With
+  `transformDirection=XML2JSON` it converts a JSON body to the XML representation of the XPath function
+  `json-to-xml()` before the transformation.
+* `output=DOM` is not supported with `transformDirection=XML2JSON`: the endpoint fails to start.
+* `resultHandlerFactory` is used instead of the `output` option, in both directions. With
+  `transformDirection=XML2JSON` the custom result handler gets the XML that the stylesheet writes, not JSON.
+
+[summary="xj:resourceUri?transformDirection=XML2JSON or JSON2XML&options with options; the tables of component and endpoint options and headers",summary-hash=1b41dae1]
+== URI format
+
+----
+xj:resourceUri?transformDirection=XML2JSON|JSON2XML[&options]
+----
+
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

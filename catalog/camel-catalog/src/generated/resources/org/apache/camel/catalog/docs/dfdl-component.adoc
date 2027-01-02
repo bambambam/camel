@@ -9,19 +9,237 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The DFDL component allows you to transform the fixed format data such as EDI message from/to XML
-using https://ogf.org/ogf/doku.php/standards/dfdl/dfdl.html[Data Format Description Language], also known as DFDL.
-DFDL schema is an XML schema annotated with DFDL elements and attributes.
+Read data that has a form of its own, such as EDI, lines with separators or even binary data, as XML, and write it back. You describe the form in a schema, and need no code for it.
 
-While DFDL schema defines the XML representation of the data structure,
-it also defines how the conversion between the fixed format and XML is processed using DFDL annotations.
-
-This component uses https://daffodil.apache.org/[Apache Daffodil] as an underlying DFDL
-implementation.
+DFDL is the https://ogf.org/ogf/doku.php/standards/dfdl/dfdl.html[Data Format Description Language]: an XML schema with more attributes, which say how each value looks in the data. Camel uses https://daffodil.apache.org/[Apache Daffodil] for it.
 
 include::partial$component-facts.adoc[]
 
-[summary="The dfdl:schemaUri URI, with the DFDL schema file on the classpath; tables of options and headers",summary-hash=fd31f365]
+[summary="file:orders, dfdl:orders.dfdl.xsd, file:out; lines with * between the values, the DFDL schema and the XML result",summary-hash=af0f09b6]
+== [[_using_dfdl_endpoints]]Example
+
+A partner sends orders as lines, with a star between the values. The route makes XML of them:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .to("dfdl:orders.dfdl.xsd")
+    .convertBodyTo(String.class)
+    .to("file:out?fileName=${file:name.noext}.xml");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="dfdl:orders.dfdl.xsd"/>
+  <convertBodyTo type="String"/>
+  <to uri="file:out?fileName=${file:name.noext}.xml"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: dfdl:orders.dfdl.xsd
+        - convertBodyTo:
+            type: String
+        - to:
+            uri: file:out
+            parameters:
+              fileName: "${file:name.noext}.xml"
+----
+====
+
+.orders/1.txt
+[source,text]
+----
+4711*Ann*1120.50
+4712*Bob*8.00
+----
+
+.orders.dfdl.xsd
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:dfdl="http://www.ogf.org/dfdl/dfdl-1.0/">
+  <xs:include schemaLocation="/org/apache/daffodil/xsd/DFDLGeneralFormat.dfdl.xsd"/>
+  <xs:annotation>
+    <xs:appinfo source="http://www.ogf.org/dfdl/">
+      <dfdl:format ref="GeneralFormat" lengthKind="delimited" encoding="UTF-8"/>
+    </xs:appinfo>
+  </xs:annotation>
+
+  <xs:element name="orders">
+    <xs:complexType>
+      <xs:sequence dfdl:separator="%NL;" dfdl:separatorPosition="postfix">
+        <xs:element name="order" maxOccurs="unbounded" dfdl:occursCountKind="implicit">
+          <xs:complexType>
+            <xs:sequence dfdl:separator="*">
+              <xs:element name="id" type="xs:int"
+                          dfdl:textNumberPattern="#0"/>
+              <xs:element name="customer" type="xs:string"/>
+              <xs:element name="total" type="xs:decimal"
+                          dfdl:textNumberPattern="#0.00"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
+----
+
+.out/1.xml, with line breaks added
+[source,xml]
+----
+<orders>
+  <order><id>4711</id><customer>Ann</customer><total>1120.5</total></order>
+  <order><id>4712</id><customer>Bob</customer><total>8</total></order>
+</orders>
+----
+
+* `dfdl:separator` is the sign between the values, and `%NL;` is a line break
+* `dfdl:textNumberPattern` is the form of a number, in the style of `DecimalFormat` in Java. Without it, `4711` would be written as `4,711`
+* The included file `DFDLGeneralFormat.dfdl.xsd` is a part of Daffodil, and has a default for everything else
+* The body is a DOM `Document`, so the route makes text from it
+
+[summary="parseDirection=UNPARSE writes the data from XML; the body is a ByteArrayOutputStream",summary-hash=494e3227]
+== Write the Data from XML
+
+The same schema works in the other direction, with `parseDirection=UNPARSE`:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:xml-orders")
+    .to("dfdl:orders.dfdl.xsd?parseDirection=UNPARSE")
+    .convertBodyTo(String.class)
+    .to("file:partner?fileName=${file:name.noext}.txt");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:xml-orders"/>
+  <to uri="dfdl:orders.dfdl.xsd?parseDirection=UNPARSE"/>
+  <convertBodyTo type="String"/>
+  <to uri="file:partner?fileName=${file:name.noext}.txt"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:xml-orders
+      steps:
+        - to:
+            uri: dfdl:orders.dfdl.xsd
+            parameters:
+              parseDirection: UNPARSE
+        - convertBodyTo:
+            type: String
+        - to:
+            uri: file:partner
+            parameters:
+              fileName: "${file:name.noext}.txt"
+----
+====
+
+The body is a `ByteArrayOutputStream`, which Camel can make into text or bytes.
+
+[summary="DfdlParseException with the byte where the parser stopped; moveFailed puts the file aside; line breaks at the end are fine",summary-hash=edd87b54]
+== When the Data Does Not Fit the Schema
+
+The message fails with a `DfdlParseException`, also when only one record in the middle is wrong. The text of the exception has the byte where the parser stopped:
+
+[source,text]
+----
+DFDL parse failed: Left over data: the parser stopped at byte 18 of 46, ...
+----
+
+With files, let Camel put the wrong ones aside. Here they go to the folder `orders/error`:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders?moveFailed=error")
+    .to("dfdl:orders.dfdl.xsd")
+    .to("file:out?fileName=${file:name.noext}.xml");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders?moveFailed=error"/>
+  <to uri="dfdl:orders.dfdl.xsd"/>
+  <to uri="file:out?fileName=${file:name.noext}.xml"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      parameters:
+        moveFailed: error
+      steps:
+        - to:
+            uri: dfdl:orders.dfdl.xsd
+        - to:
+            uri: file:out
+            parameters:
+              fileName: "${file:name.noext}.xml"
+----
+====
+
+Data after the end of the message fails too. Only line breaks at the end are fine.
+
+[summary="rootElement and rootNamespace when the schema has more than one global element",summary-hash=0a0e7e08]
+== A Schema with Several Messages
+
+A schema can describe many messages, each with an element of its own. Without more, Daffodil takes the first one. Name another one with `rootElement`, such as `dfdl:partner.dfdl.xsd?rootElement=invoice`. When two elements have the same name, also set `rootNamespace`.
+
+[summary="Free DFDL schemas from DFDLSchemas on GitHub: UN/EDIFACT, NACHA ACH payments, HL7 healthcare, PCAP packet capture",summary-hash=1b334da7]
+== [[_dfdl_schemas]]Schemas That Are Ready to Use
+
+You do not have to write a schema for the well-known formats. Many are free at https://github.com/DFDLSchemas[DFDLSchemas on GitHub] including:
+
+- https://github.com/DFDLSchemas/EDIFACT[UN/EDIFACT] — models UN/EDIFACT interchanges (ISO 9735) including Supply Chain messages (ORDERS, INVOIC, DESADV, etc.)
+- https://github.com/DFDLSchemas/NACHA[NACHA] — ACH payment transactions
+- https://github.com/DFDLSchemas/HL7-v2.7[HL7] — healthcare messaging
+- https://github.com/DFDLSchemas/PCAP[PCAP] — network packet capture
+
+[summary="dfdl:schemaUri with options; the tables of component and endpoint options and headers",summary-hash=2caa9a1f]
 == URI format
 
 ----
@@ -29,93 +247,6 @@ dfdl:schemaUri[?options]
 ----
 
 include::partial$component-options-links.adoc[]
-
-The URI format contains *schemaUri*, which can be the classpath-local URI of the DFDL schema file.
-
-[summary="Free DFDL schemas from DFDLSchemas on GitHub: UN/EDIFACT, NACHA ACH payments, HL7 healthcare, PCAP packet capture",summary-hash=2413d414]
-== DFDL Schemas
-
-Many DFDL schemas are freely available at https://github.com/DFDLSchemas[DFDLSchemas on GitHub] including:
-
-- https://github.com/DFDLSchemas/EDIFACT[UN/EDIFACT] — models UN/EDIFACT interchanges (ISO 9735) including Supply Chain messages (ORDERS, INVOIC, DESADV, etc.)
-- https://github.com/DFDLSchemas/NACHA[NACHA] — ACH payment transactions
-- https://github.com/DFDLSchemas/HL7-v2.7[HL7] — healthcare messaging
-- https://github.com/DFDLSchemas/PCAP[PCAP] — network packet capture
-
-[summary="Parsing an X12 837P EDI message to XML, and back with parseDirection=UNPARSE, in Java, XML and YAML",summary-hash=ba6b057a]
-== Using DFDL endpoints
-
-The following format is an example of using DFDL to convert an EDI message to an XML using `X12-837P-dfdl.xsd` DFDL schema file.
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("direct:parse")
-    .to("dfdl:X12-837P.dfdl.xsd");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="direct:parse"/>
-  <to uri="dfdl:X12-837P.dfdl.xsd"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: direct:parse
-      steps:
-        - to:
-            uri: dfdl:X12-837P.dfdl.xsd
-----
-====
-
-The following format is an example of using DFDL to convert an XML to an EDI message using `X12-837P-dfdl.xsd` DFDL schema file. Note that `UNPARSE` is specified for the `parseDirection` parameter.
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("direct:unparse")
-    .to("dfdl:X12-837P.dfdl.xsd?parseDirection=UNPARSE");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="direct:unparse"/>
-  <to uri="dfdl:X12-837P.dfdl.xsd?parseDirection=UNPARSE"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: direct:unparse
-      steps:
-        - to:
-            uri: dfdl:X12-837P.dfdl.xsd
-            parameters:
-              parseDirection: UNPARSE
-----
-====
 
 // component options: START
 include::partial$component-configure-options.adoc[]

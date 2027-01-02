@@ -9,231 +9,301 @@
 :component-header: Only producer is supported
 :category: transformation
 
-Camel supports http://www.w3.org/TR/xquery/[XQuery] component for message transformation
+Ask questions about an XML document, and make a new one from the answers, with https://www.w3.org/TR/xquery-31/[XQuery]. The query can filter, sort and calculate, and the result is written as plain XML with gaps.
+
+TIP: Is this the right one? See xref:manual::choosing.adoc#_transforming_a_message[Which one should I use] for transformations.
+
+This page is about the `xquery` endpoint, where the query is in a file of its own. For a short query inside a route, see the xref:languages:xquery-language.adoc[XQuery language].
 
 include::partial$component-facts.adoc[]
 
+[summary="file:orders, xquery:invoice.xquery with resultsFormat=Bytes, file:out; the order, the query with for, where and order by, and the invoice",summary-hash=e57d0bd1]
+== [[_using_xquery_as_an_endpoint]]Example
+
+Make an invoice from each order, with only the items above 5, sorted by name:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .to("xquery:invoice.xquery?resultsFormat=Bytes")
+    .to("file:out");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="xquery:invoice.xquery?resultsFormat=Bytes"/>
+  <to uri="file:out"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: xquery:invoice.xquery
+            parameters:
+              resultsFormat: Bytes
+        - to:
+            uri: file:out
+----
+====
+
+.orders/1.xml
+[source,xml]
+----
+<order id="4711">
+  <customer>Ann</customer>
+  <item name="Pen" price="2.5" quantity="2"/>
+  <item name="Lamp" price="25" quantity="1"/>
+  <item name="Ink" price="6" quantity="3"/>
+</order>
+----
+
+.invoice.xquery
+[source,text]
+----
+<invoice>
+  <customer>{string(/order/customer)}</customer>
+  {
+    for $i in /order/item
+    where $i/@price > 5
+    order by $i/@name
+    return <line product="{$i/@name}" amount="{$i/@price * $i/@quantity}"/>
+  }
+  <total>{sum(/order/item/(@price * @quantity))}</total>
+</invoice>
+----
+
+.out/1.xml, with line breaks added
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<invoice>
+  <customer>Ann</customer>
+  <line product="Ink" amount="18"/>
+  <line product="Lamp" amount="25"/>
+  <total>48</total>
+</invoice>
+----
+
+What is in braces is calculated, and all the rest is copied. Camel reads the query once, when the route starts.
+
+[summary="resultsFormat: DOM (default), Bytes, String, List; String has only the text without the tags; DOM fails for text",summary-hash=1f5efdd1]
+== Choose the Form of the Result
+
+[cols="2,5",options="header"]
+|===
+| `resultsFormat` | The body after the endpoint
+
+| `DOM` (default)
+| A DOM `Document`. It can have only one element at the top. A text, a number or a list of elements fails with `HIERARCHY_REQUEST_ERR`
+
+| `Bytes`
+| The XML as bytes. Use this to write a file or to send the result
+
+| `String`
+| Only the text, *without the tags*. Use this when the result is a text or a number
+
+| `List`
+| A `List` with one entry for each result, such as for a split
+|===
+
+So in the example, `String` would give `Ann48`.
+
+[summary="declare variable external: $in.headers.country for a header, the plain name for an exchange property; a default value with :=",summary-hash=11d3f781]
+== [[_usage]][[_variables]]Headers and Other Values in the Query
+
+The body is the document that the query reads. Other values of the message have a name, and the query must declare the ones that it uses:
+
+[source,text]
+----
+declare variable $in.headers.country external;
+declare variable $shop external := "none";
+
+<invoice country="{$in.headers.country}" shop="{$shop}"/>
+----
+
+[cols="2,5",options="header"]
+|===
+| Variable | What it is
+
+| `$in.headers.country`
+| The header `country`, and in the same way each other header
+
+| `$shop`
+| The exchange property `shop`, or the entry `shop` of the option `parameters`
+
+| `$in.body`
+| The body
+
+| `$exchange`
+| The `Exchange`, for Java functions
+|===
+
+With `:= "none"`, the query also works when the value is missing. Variables of Camel are not there. Copy one into an exchange property first.
+
+[summary="declare namespace in the query works in Java, XML and YAML; namespacePrefixes on the endpoint",summary-hash=57464af2]
+== [[_using_xml_configuration]]XML with Namespaces
+
+When the document has a namespace, give it a short name at the start of the query. This works in all languages of Camel:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .filter().xquery("declare namespace o = 'http://example.com/order'; /o:order[@total > 100]")
+        .to("file:large-orders")
+    .end();
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <filter>
+    <xquery>declare namespace o = 'http://example.com/order'; /o:order[@total > 100]</xquery>
+    <to uri="file:large-orders"/>
+  </filter>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - filter:
+            expression:
+              xquery:
+                expression: "declare namespace o = 'http://example.com/order'; /o:order[@total > 100]"
+            steps:
+              - to:
+                  uri: file:large-orders
+----
+====
+
+[summary="filter with a yes-or-no query; setHeader needs the result type String, otherwise HIERARCHY_REQUEST_ERR",summary-hash=f9c7740a]
+== [[_examples]]A Query inside the Route
+
+The same query language works in each step that takes an expression, such as the filter above. When the result is a text, also say that you want a `String`. Otherwise, the message fails with `HIERARCHY_REQUEST_ERR`:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .setHeader("folder").xquery("concat('orders-', /order/customer)", String.class)
+    .toD("file:${header.folder}");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <setHeader name="folder">
+    <xquery resultType="java.lang.String">concat('orders-', /order/customer)</xquery>
+  </setHeader>
+  <toD uri="file:${header.folder}"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - setHeader:
+            name: folder
+            expression:
+              xquery:
+                expression: "concat('orders-', /order/customer)"
+                resultType: java.lang.String
+        - toD:
+            uri: file:${header.folder}
+----
+====
+
+[summary="xquery:name on the classpath, file: or https:; resource:classpath: loads the query of an expression",summary-hash=254ec43a]
+== [[_loading_script_from_external_resource]]Where the Query Is
+
+[cols="3,4",options="header"]
+|===
+| You write | Camel reads
+
+| `xquery:queries/invoice.xquery`
+| The file `queries/invoice.xquery` on the classpath
+
+| `xquery:file:/etc/shop/invoice.xquery`
+| This file
+
+| `xquery("resource:classpath:folder.xquery", String.class)`
+| The same for an expression in a route
+|===
+
+[summary="Table of short XQuery expressions, and the W3Schools XQuery tutorial",summary-hash=eadadf03]
+== [[_learning_xquery]]Learn XQuery
+
+[cols="2,4",options="header"]
+|===
+| You want | You write
+
+| The text of an element
+| `+string(/order/customer)+`
+
+| An attribute of some elements
+| `+/order/item[@price > 5]/string(@name)+`
+
+| A list as one text
+| `+string-join(/order/item/@name, ', ')+`
+
+| How many
+| `+count(/order/item)+`
+
+| If and else
+| `+if (/order/@total > 100) then 'large' else 'small'+`
+
+| A number with two decimals
+| `+format-number(/order/@total, '#,##0.00')+`
+|===
+
+The https://www.w3schools.com/xml/xquery_intro.asp[XQuery tutorial] of W3Schools is a good start, and the https://www.saxonica.com/documentation12/index.html[documentation of Saxon] has all functions.
+
+[summary="xquery:resourceUri with options; the tables of component and endpoint options and headers",summary-hash=ccace3f9]
+== URI format
+
+----
+xquery:resourceUri[?options]
+----
+
 include::partial$component-options-links.adoc[]
-
-[summary="filter() with an xquery predicate in Java, XML and YAML; functions need a result type such as String.class to avoid HIERARCHY_REQUEST_ERR",summary-hash=cd74133a]
-== Examples
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("queue:foo")
-  .filter().xquery("//foo")
-    .to("queue:bar");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="queue:foo"/>
-  <filter>
-    <xquery>//foo</xquery>
-    <to uri="queue:bar"/>
-  </filter>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: queue:foo
-      steps:
-        - filter:
-            expression:
-              xquery:
-                expression: //foo
-            steps:
-              - to:
-                  uri: queue:bar
-----
-====
-
-You can also use functions inside your query, in which case you need an
-explicit type conversion (otherwise you will get a `org.w3c.dom.DOMException:
-HIERARCHY_REQUEST_ERR`), by passing the Class as a second argument to the
-*xquery()* method.
-
-._Java-only: xquery() with class literal parameter_
-[source,java]
-----
-from("direct:start")
-  .recipientList().xquery("concat('mock:foo.', /person/@city)", String.class);
-----
-
-[summary="Query variables, XML configuration with namespaces, xquery endpoints as templates, scripts from resources, learning resources",summary-hash=e3b0c442]
-== Usage
-
-[summary="Body as contextItem; parameters exchange, in.body, out.body, in.headers and out.headers by name, exchange properties and parameters option",summary-hash=f7e5375a]
-=== Variables
-
-The IN message body will be set as the `contextItem`. Besides this, these
-Variables are also added as parameters:
-
-[width="100%",cols="10%,10%,80%",options="header",]
-|=======================================================================
-|Variable |Type |Description
-
-|`exchange` |Exchange |The current Exchange
-
-|`in.body` |Object |The In message's body
-
-|`out.body` |Object |The OUT message's body (if any)
-
-|`in.headers.*` |Object |You can access the value of exchange.in.headers with key *foo* by using
-the variable which name is in.headers.foo
-
-|`out.headers.*` |Object |You can access the value of exchange.out.headers with key *foo* by using
-the variable which name is out.headers.foo variable
-
-|`*key name*` |Object |Any exchange.properties and any additional
-parameters set using the `parameters` option. These parameters are added
-with their own key name, for instance, if there is an exchange property with the
-key name *foo* then it is added as *foo*.
-|=======================================================================
-
-[summary="XML filter with a namespace prefix in the xquery, also Java and YAML; resultType attribute when using functions",summary-hash=0e5a9f0e]
-=== Using XML configuration
-
-A route that filters with a namespace:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("activemq:MyQueue")
-    .filter().xquery("/foo:person[@name='James']")
-        .to("mqseries:SomeOtherQueue");
-----
-
-XML::
-+
-[source,xml]
-----
-<route xmlns:foo="http://example.com/person">
-  <from uri="activemq:MyQueue"/>
-  <filter>
-    <xquery>/foo:person[@name='James']</xquery>
-    <to uri="mqseries:SomeOtherQueue"/>
-  </filter>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:MyQueue
-      steps:
-        - filter:
-            expression:
-              xquery:
-                expression: "/foo:person[@name='James']"
-            steps:
-              - to:
-                  uri: mqseries:SomeOtherQueue
-----
-====
-
-Notice how we can reuse the namespace prefixes, *foo* in this case, in
-the XPath expression for easier namespace-based XQuery expressions!
-
-When you use functions in your XQuery expression, you need an explicit
-type conversion which is done in the xml configuration via the *resultType*
-attribute:
-
-[source,xml]
-----
-<xquery resultType="java.lang.String">concat('mock:foo.', /person/@city)</xquery>
-----
-
-
-[summary="Transform a message with an xquery: endpoint naming a .xquery template on the classpath; Java, XML and YAML",summary-hash=1c9e89ff]
-=== Using XQuery as an endpoint
-
-Sometimes an XQuery expression can be quite large; it can essentially be
-used for Templating. So you may want to use an
-XQuery Endpoint, so you can route using XQuery
-templates.
-
-The following example shows how to take a message of an ActiveMQ queue
-(MyQueue) and transform it using XQuery and send it to MQSeries.
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("activemq:MyQueue")
-    .to("xquery:com/acme/someTransform.xquery")
-    .to("mqseries:SomeOtherQueue");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:MyQueue"/>
-  <to uri="xquery:com/acme/someTransform.xquery"/>
-  <to uri="mqseries:SomeOtherQueue"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:MyQueue
-      steps:
-        - to:
-            uri: xquery:com/acme/someTransform.xquery
-        - to:
-            uri: mqseries:SomeOtherQueue
-----
-====
-
-[summary="Load the query with resource:scheme:location from classpath:, file: or http:, for example in setHeader with String.class",summary-hash=31bda0d6]
-=== Loading script from external resource
-
-You can externalize the script and have Apache Camel load it from a resource
-such as `"classpath:"`, `"file:"`, or `"http:"`.
-This is done using the following syntax: `"resource:scheme:location"`,
-e.g., to refer to a file on the classpath you can do:
-
-._Java-only: setHeader with xquery() and class literal_
-[source,java]
-----
-.setHeader("myHeader").xquery("resource:classpath:myxquery.txt", String.class)
-----
-
-[summary="Links to the XQuery Primer of Mike Kay and the W3Schools XQuery Tutorial",summary-hash=b54da835]
-=== Learning XQuery
-
-XQuery is a very powerful language for querying, searching, sorting and
-returning XML.
-For help learning XQuery, try these tutorials
-
-* Mike Kay's http://www.stylusstudio.com/xquery_primer.html[XQuery Primer]
-* The W3Schools https://www.w3schools.com/xml/xquery_intro.asp[XQuery Tutorial]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

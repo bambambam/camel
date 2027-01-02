@@ -9,35 +9,286 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The Jsonata component allows you to process JSON messages using the
-https://jsonata.org/[JSONATA] specification. This can be
-ideal when doing JSON to JSON transformation and other transformations from JSON.
+Change the form of a JSON document, or take values out of it, with https://jsonata.org/[JSONata]. It is short, and has many functions to calculate, to sort and to work with text.
 
 TIP: Is this the right one? See xref:manual::choosing.adoc#_transforming_a_message[Which one should I use] for transformations.
 
 include::partial$component-facts.adoc[]
 
- 
+[summary="file:orders, jsonata:order.jsonata with outputType=JsonString, file:out; the input, the expression with $sum, and the result",summary-hash=b39af5ea]
+== [[_examples]][[_basic]]Example
 
-[summary="jsonata:specName names the JSONata expression on the classpath or as a URL such as file:; the tables of options and headers",summary-hash=8b1544ac]
-== URI format
+The shop sends orders in its own form, and the warehouse wants another one:
 
+[tabs]
+====
+Java::
++
+[source,java]
 ----
-jsonata:specName[?options]
+from("file:orders")
+    .to("jsonata:order.jsonata?outputType=JsonString&prettyPrint=true")
+    .to("file:out");
 ----
 
-include::partial$component-options-links.adoc[]
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="jsonata:order.jsonata?outputType=JsonString&amp;
+           prettyPrint=true"/>
+  <to uri="file:out"/>
+</route>
+----
 
-Where *specName* is the classpath-local URI of the specification to
-invoke; or the complete URL of the remote specification
-(e.g.: `\file://folder/myfile.vm`).
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: jsonata:order.jsonata
+            parameters:
+              outputType: JsonString
+              prettyPrint: true
+        - to:
+            uri: file:out
+----
+====
 
+.orders/1.json
+[source,json]
+----
+{"id": 4711, "customer": {"name": "Ann", "city": "Oslo"},
+ "items": [{"name": "Pen", "price": 2.5, "quantity": 2},
+           {"name": "Lamp", "price": 25, "quantity": 1}]}
+----
 
-[summary="How the body is read and the result returned (inputType, outputType), and loading the expression from an http URL",summary-hash=e3b0c442]
-== Usage
+.order.jsonata
+[source,text]
+----
+{
+  "orderId": id,
+  "customer": customer.name,
+  "products": [items.name],
+  "total": $sum(items.(price * quantity))
+}
+----
+
+.out/1.json
+[source,json]
+----
+{
+  "orderId" : 4711,
+  "customer" : "Ann",
+  "products" : [ "Pen", "Lamp" ],
+  "total" : 30
+}
+----
+
+Without `outputType=JsonString`, the result is a `JsonNode` of Jackson 3 and not text.
+
+[summary="Table of JSONata syntax: paths, filter, sum, condition, missing value, join, sort, number format",summary-hash=46d1a0e8]
+== What You Write in an Expression
+
+[cols="2,4",options="header"]
+|===
+| You want | You write
+
+| A value
+| `+customer.name+`
+
+| A list of values
+| `+[items.name]+`
+
+| Only some of them
+| `+[items[price > 10].name]+`
+
+| A list of objects
+| `+[items.{"product": name, "sum": price * quantity}]+`
+
+| A sum
+| `+$sum(items.(price * quantity))+`
+
+| If and else
+| `+customer.city = "Oslo" ? "home" : "away"+`
+
+| Another value when it is missing
+| `+$exists(note) ? note : "none"+`
+
+| Two texts as one
+| `+customer.name & ", " & customer.city+`
+
+| A list as one text
+| `+$join(items.name, ", ")+`
+
+| Sorted, the highest price first
+| `+items^(>price).name+`
+
+| All values, and one more
+| `+$merge([$, {"status": "new"}])+`
+
+| A number with two decimals
+| `+$formatNumber(1120.5, "#,##0.00")+`
+|===
+
+* Write the brackets around a list. Without them, a list with only one value becomes the value itself: `+items[price > 10].name+` gives `"Lamp"`, and not `["Lamp"]`
+* A name whose value is missing is not in the result, and there is no error
+* The expression sees only the body. For a header or a variable, see the next section
+
+Try an expression in the browser at https://try.jsonata.org/[try.jsonata.org]. All functions are in the https://docs.jsonata.org/overview.html[documentation of JSONata].
+
+[summary="frameBinding=#shopFunctions: a JsonataFrameBinding bean that binds the variable $shop and the function $vat",summary-hash=8f2ba7ee]
+== [[_frame_bindings]]Your Own Functions and Values
+
+A `JsonataFrameBinding` gives names to values and functions of Java. This one adds `$shop` and `$vat`:
+
+._Java-only: a bean with a value and a function for JSONata_
+[source,java]
+----
+@BindToRegistry("shopFunctions")
+public class ShopFunctions implements JsonataFrameBinding {
+
+    @Override
+    public void bindToFrame(Jsonata.Frame frame) {
+        frame.bind("shop", "Camel Shop");
+        frame.bind("vat", (Number price) -> price.doubleValue() * 1.25);
+    }
+}
+----
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:in")
+    .to("jsonata:price.jsonata?frameBinding=#shopFunctions"
+        + "&outputType=JsonString")
+    .to("file:out");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:in"/>
+  <to uri="jsonata:price.jsonata?frameBinding=#shopFunctions&amp;
+           outputType=JsonString"/>
+  <to uri="file:out"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:in
+      steps:
+        - to:
+            uri: jsonata:price.jsonata
+            parameters:
+              frameBinding: "#shopFunctions"
+              outputType: JsonString
+        - to:
+            uri: file:out
+----
+====
+
+.price.jsonata
+[source,text]
+----
+{"shop": $shop, "price": $vat(price)}
+----
+
+For the body `{"price": 10}`, the result is `{"shop":"Camel Shop","price":12.5}`.
+
+[summary="The expression on the classpath, in a file, or from a URL; contentCache=false reads a changed file again",summary-hash=b32914f0]
+== Where the File Is
+
+[cols="3,4",options="header"]
+|===
+| You write | Camel reads
+
+| `jsonata:mappings/order.jsonata`
+| The file `mappings/order.jsonata` on the classpath, such as in `src/main/resources/mappings`
+
+| `jsonata:file:/etc/shop/order.jsonata`
+| This file
+
+| `jsonata:https://example.com/order.jsonata`
+| This address
+|===
+
+Camel reads the expression once. While you work on it, set `contentCache=false`, and each message reads it again.
+
+[summary="Load the expression from an http or https URL; endpoint options such as inputType stay local, other query parameters go to the server",summary-hash=67c3b55a]
+== Remote expressions
+
+The expression can be loaded from an `http` or `https` URL. The options of the endpoint, such as `inputType`,
+`outputType` and `prettyPrint`, are used by the endpoint, and only the other query parameters are sent to the
+server. For example, `jsonata:https://example.com/transform.jsonata?version=2&outputType=JsonString` requests
+`https://example.com/transform.jsonata?version=2`.
+
+[summary="toD with the name of the file from a header; CamelJsonataResourceUri header with allowTemplateFromHeader=true",summary-hash=cfafdaf2]
+== Choose the File from the Message
+
+With `toD`, a value of the message can be a part of the file name, such as the type of the order:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:in")
+    .toD("jsonata:order-${header.type}.jsonata?outputType=JsonString")
+    .to("file:out");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:in"/>
+  <toD uri="jsonata:order-${header.type}.jsonata?outputType=JsonString"/>
+  <to uri="file:out"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:in
+      steps:
+        - toD:
+            uri: jsonata:order-${header.type}.jsonata
+            parameters:
+              outputType: JsonString
+        - to:
+            uri: file:out
+----
+====
+
+The header `CamelJsonataResourceUri` does the same when the option `allowTemplateFromHeader` is on. Then the name in the URI is not used.
+
+CAUTION: A user who can choose the file can read other files of your application. So check a header that comes from outside, for example with xref:eips:choice-eip.adoc[Choice], and remove the headers `CamelJsonata*` at the start of the route.
 
 [summary="Default inputType=Jackson parses JSON text, bytes, streams and files or converts Map and JsonNode; JsonString; outputType=JsonString",summary-hash=b0dc3ca2]
-=== Input and output types
+== [[_usage]]Input and output types
 
 With the default `inputType`, `Jackson`, the body can be:
 
@@ -56,164 +307,14 @@ With `inputType=JsonString`, the body is always parsed as JSON.
 The output is a Jackson 3 `JsonNode` (`tools.jackson.databind.JsonNode`) by default; set `outputType=JsonString` to get a
 JSON `String`.
 
-[summary="Load the expression from an http or https URL; endpoint options such as inputType stay local, other query parameters go to the server",summary-hash=67c3b55a]
-=== Remote expressions
+[summary="jsonata:resourceUri with options; the tables of component and endpoint options and headers",summary-hash=9144aacb]
+== URI format
 
-The expression can be loaded from an `http` or `https` URL. The options of the endpoint, such as `inputType`,
-`outputType` and `prettyPrint`, are used by the endpoint, and only the other query parameters are sent to the
-server. For example, `jsonata:https://example.com/transform.jsonata?version=2&outputType=JsonString` requests
-`https://example.com/transform.jsonata?version=2`.
-
-[summary="Examples of a classpath or file expression, and of custom functions bound with frameBinding",summary-hash=e3b0c442]
-== Examples
-
-[summary="jsonata with a classpath and a file:// expression, contentCache=true, inputType and outputType JsonString; Java, XML, YAML",summary-hash=19ecc2fd]
-=== Basic
-
-For example, you could use something like:
-
-The messages of the queue are JSON text, so the examples set `inputType` and `outputType` to `JsonString`: the body is always parsed as JSON, and the result is JSON text. With the default, `Jackson`, the result is a JsonNode.
-
-[tabs]
-====
-Java::
-+
-[source,java]
 ----
-from("activemq:My.Queue")
-    .to("jsonata:com/acme/MyResponse.json?inputType=JsonString&outputType=JsonString");
+jsonata:resourceUri[?options]
 ----
 
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jsonata:com/acme/MyResponse.json?inputType=JsonString&amp;outputType=JsonString"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jsonata:com/acme/MyResponse.json
-            parameters:
-              inputType: JsonString
-              outputType: JsonString
-----
-====
-
-And a file-based resource:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("activemq:My.Queue")
-    .to("jsonata:file://myfolder/MyResponse.json?contentCache=true&inputType=JsonString&outputType=JsonString")
-    .to("activemq:Another.Queue");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jsonata:file://myfolder/MyResponse.json?contentCache=true&amp;inputType=JsonString&amp;outputType=JsonString"/>
-  <to uri="activemq:Another.Queue"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jsonata:file://myfolder/MyResponse.json
-            parameters:
-              contentCache: true
-              inputType: JsonString
-              outputType: JsonString
-        - to:
-            uri: activemq:Another.Queue
-----
-====
-
-[summary="frameBinding=#customBindings with a custom JsonataFrameBinding that binds functions, e.g. env for environment variables",summary-hash=c8202bbe]
-=== Frame bindings
-
-It is possible to configure custom functions that can be called from Jsonata. For example you might want to be able to
-inject environment variables:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("activemq:My.Queue")
-    .to("jsonata:file://myfolder/MyResponse.json?contentCache=true&inputType=JsonString&outputType=JsonString&frameBinding=#customBindings")
-    .to("activemq:Another.Queue");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jsonata:file://myfolder/MyResponse.json?contentCache=true&amp;inputType=JsonString&amp;outputType=JsonString&amp;frameBinding=#customBindings"/>
-  <to uri="activemq:Another.Queue"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jsonata:file://myfolder/MyResponse.json
-            parameters:
-              contentCache: true
-              inputType: JsonString
-              outputType: JsonString
-              frameBinding: "#customBindings"
-        - to:
-            uri: activemq:Another.Queue
-----
-====
-
-A custom binding might look like the following:
-
-._Java-only: implementing a custom JsonataFrameBinding_
-[source,java]
-----
-@NoArgsConstructor
-public class CustomJsonataFrameBinding implements JsonataFrameBinding {
-  @Override
-  public void bindToFrame(Jsonata.Frame frame) {
-    frame.bind("env", (String s) -> System.getenv(s));
-  }
-}
-----
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

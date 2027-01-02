@@ -9,122 +9,77 @@
 :component-header: Only producer is supported
 :category: transformation,bigdata
 
-This documentation page covers the https://flink.apache.org[Apache Flink]
-component for the Apache Camel. The *camel-flink* component provides a
-bridge between Camel components and Flink tasks.
-This component provides a way to route a message from various
-transports, dynamically choosing a flink task to execute, use an incoming
-message as input data for the task and finally deliver the results back to
-the Camel pipeline.
+Start an https://flink.apache.org[Apache Flink] job from a route, and give it values of the message. Flink works on very large or endless streams of data, on one or many machines. You write the job in Java, and Camel calls it.
 
 include::partial$component-facts.adoc[]
 
-[summary="Producer only, for DataStream jobs: flink:datastream with dataStream and dataStreamCallback beans; the tables of options and headers",summary-hash=4e43697b]
-== URI Format
+[summary="A Java RouteBuilder binds a DataStream and a DataStreamCallback; flink:datastream with executionMode=BATCH counts a word; executeAndCollect returns the result",summary-hash=4e98c2d5]
+== [[_examples]][[_flink_datastream_callback]][[_camel_flink_producer_call]][[_modern_datastream_batch_processing_example]]Example
 
-Currently, the Flink Component supports only Producers. One can create DataStream jobs.
+Count how often a word is in some lines. The word is the body of the message:
 
-----
-flink:datastream?dataStream=#myDataStream&dataStreamCallback=#dataStreamCallback
-----
-
-include::partial$component-options-links.adoc[]
-
-[summary="Java beans and routes: DataStream callbacks, a producer call, batch and streaming jobs, checkpointing options, common patterns",summary-hash=e3b0c442]
-== Examples
-
-[summary="Java-only: a VoidDataStreamCallback bean whose doOnDataStream runs a flatMap and executes the environment",summary-hash=0a38e802]
-=== Flink DataStream Callback
-
-._Java-only: Flink DataStreamCallback API_
-
+._Java-only: a route and a Flink job_
 [source,java]
 ----
-@Bean
-public VoidDataStreamCallback dataStreamCallback() {
-    return new VoidDataStreamCallback() {
-        @Override
-        public void doOnDataStream(DataStream dataStream, Object... objects) throws Exception {
-            dataStream.flatMap(new Splitter()).print();
+import java.util.List;
 
-            environment.execute("data stream test");
-        }
-    };
-}
-----
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.flink.DataStreamCallback;
+import org.apache.flink.api.common.typeinfo.Types;
+import org.apache.flink.api.java.tuple.Tuple2;
+import org.apache.flink.streaming.api.datastream.DataStream;
+import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
+import org.apache.flink.util.Collector;
 
-[summary="Java-only: ProducerTemplate requestBody to flink:datastream with a dataStreamCallback, returning a Long count",summary-hash=93e59eaa]
-=== Camel-Flink Producer call
+public class WordCount extends RouteBuilder {
 
-._Java-only: ProducerTemplate API_
+    private final StreamExecutionEnvironment env
+            = StreamExecutionEnvironment.getExecutionEnvironment();
 
-[source,java]
-----
-CamelContext camelContext = new SpringCamelContext(context);
+    @Override
+    public void configure() {
+        DataStream<String> lines = env.fromData("a lamp", "a pen and a lamp");
+        DataStreamCallback<List<String>> count = this::count;
+        getContext().getRegistry().bind("lines", lines);
+        getContext().getRegistry().bind("count", count);
 
-String pattern = "foo";
-
-try {
-    ProducerTemplate template = camelContext.createProducerTemplate();
-    camelContext.start();
-    Long count = template.requestBody("flink:datastream?dataStream=#myDataStream"
-          + "&dataStreamCallback=#countLinesContaining", pattern, Long.class);
-    } finally {
-        camelContext.stop();
+        from("direct:count")
+            .to("flink:datastream?dataStream=#lines&dataStreamCallback=#count"
+                + "&executionMode=BATCH&jobName=count-words")
+            .log("${body}");
     }
-----
 
-[summary="RuntimeExecutionMode.BATCH environment, FileSource bean (flink-connector-files dependency), word count callback; route in Java, XML, YAML",summary-hash=422dece9]
-=== Modern DataStream Batch Processing Example
-
-The recommended approach using the DataStream API in batch mode.
-
-This example uses Flink's `flink-connector-files`. Add `org.apache.flink:flink-connector-files` as an application
-dependency, using the same Flink version as Camel Flink. This connector is test-scoped in `camel-flink` and is not
-included in its runtime dependencies.
-
-._Java-only: Spring @Bean configuration_
-
-[source,java]
-----
-@Bean
-public StreamExecutionEnvironment streamExecutionEnvironment() {
-    StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-    // Configure for batch processing
-    env.setRuntimeMode(RuntimeExecutionMode.BATCH);
-    return env;
-}
-
-@Bean
-public DataStreamSource<String> myDataStream(StreamExecutionEnvironment env) {
-    FileSource<String> source = FileSource.forRecordStreamFormat(
-        new TextLineInputFormat(),
-        new Path("src/test/resources/testds.txt"))
-        .build();
-    return env.fromSource(source, WatermarkStrategy.noWatermarks(), "text-file-source");
-}
-
-@Bean
-public DataStreamCallback wordCountCallback() {
-    return new VoidDataStreamCallback() {
-        @Override
-        public void doOnDataStream(DataStream dataStream, Object... payloads) throws Exception {
-            dataStream
-                .flatMap((String line, Collector<Tuple2<String, Integer>> out) -> {
-                    for (String word : line.split("\\s+")) {
-                        out.collect(Tuple2.of(word, 1));
-                    }
-                })
-                .returns(Types.TUPLE(Types.STRING, Types.INT))
-                .keyBy(tuple -> tuple.f0)
-                .sum(1)
-                .print();
-        }
-    };
+    private List<String> count(DataStream<String> stream, Object... payloads)
+            throws Exception {
+        String wanted = (String) payloads[0];
+        return stream
+            .flatMap((String line, Collector<Tuple2<String, Integer>> out) -> {
+                for (String word : line.split(" ")) {
+                    out.collect(Tuple2.of(word, 1));
+                }
+            })
+            .returns(Types.TUPLE(Types.STRING, Types.INT))
+            .filter(t -> t.f0.equals(wanted))
+            .keyBy(t -> t.f0)
+            .sum(1)
+            .map(t -> t.f0 + " " + t.f1)
+            .returns(Types.STRING)
+            .executeAndCollect(100);
+    }
 }
 ----
 
-Then use the beans in the route:
+The body `lamp` gives the body `[lamp 2]`. Two objects are in the registry:
+
+* `lines` is the data, a `DataStream`
+* `count` is the job, a `DataStreamCallback`. Its first argument is the data, and the second one is the body. When the body is a `List`, each entry is an argument. What it returns is the new body
+
+IMPORTANT: Camel does not start the job. Your code must do it, with `execute()`, `executeAsync()` or `executeAndCollect()`. Without one of them, nothing happens, and there is no error.
+
+[summary="The same endpoint in Java, XML and YAML, with parallelism and jobName",summary-hash=f054183c]
+== [[_advanced_configuration_examples]][[_batch_processing_with_configuration]]The Route in XML and YAML
+
+The job is always Java. The route can be in each language, and uses the two objects by their names:
 
 [tabs]
 ====
@@ -132,8 +87,10 @@ Java::
 +
 [source,java]
 ----
-from("direct:wordCount")
-    .to("flink:datastream?dataStream=#myDataStream&dataStreamCallback=#wordCountCallback");
+from("direct:count")
+    .to("flink:datastream?dataStream=#lines&dataStreamCallback=#count"
+        + "&executionMode=BATCH&parallelism=4&jobName=count-words")
+    .log("${body}");
 ----
 
 XML::
@@ -141,8 +98,11 @@ XML::
 [source,xml]
 ----
 <route>
-  <from uri="direct:wordCount"/>
-  <to uri="flink:datastream?dataStream=#myDataStream&amp;dataStreamCallback=#wordCountCallback"/>
+  <from uri="direct:count"/>
+  <to uri="flink:datastream?dataStream=#lines&amp;
+           dataStreamCallback=#count&amp;executionMode=BATCH&amp;
+           parallelism=4&amp;jobName=count-words"/>
+  <log message="${body}"/>
 </route>
 ----
 
@@ -152,105 +112,57 @@ YAML::
 ----
 - route:
     from:
-      uri: direct:wordCount
+      uri: direct:count
       steps:
         - to:
             uri: flink:datastream
             parameters:
-              dataStream: "#myDataStream"
-              dataStreamCallback: "#wordCountCallback"
-----
-====
-
-[summary="Java-only: STREAMING environment with enableCheckpointing, a callback with keyBy, tumbling window, aggregate and sink",summary-hash=75f37140]
-=== Real-time Streaming Example
-
-For true streaming use cases with unbounded data:
-
-._Java-only: Spring @Bean configuration with Flink streaming API_
-
-[source,java]
-----
-@Bean
-public StreamExecutionEnvironment streamingEnvironment() {
-    StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-    // Configure for streaming (default mode)
-    env.setRuntimeMode(RuntimeExecutionMode.STREAMING);
-    // Enable checkpointing for fault tolerance
-    env.enableCheckpointing(10000); // checkpoint every 10 seconds
-    return env;
-}
-
-@Bean
-public DataStreamCallback streamingProcessCallback() {
-    return new VoidDataStreamCallback() {
-        @Override
-        public void doOnDataStream(DataStream dataStream, Object... payloads) throws Exception {
-            dataStream
-                .map(event -> processEvent(event))
-                .keyBy(event -> event.getKey())
-                .window(TumblingEventTimeWindows.of(Duration.ofMinutes(5)))
-                .aggregate(new MyAggregateFunction())
-                .addSink(new MyCustomSink());
-
-            // Execute the streaming job
-            dataStream.getExecutionEnvironment().execute("Streaming Job");
-        }
-    };
-}
-----
-
-[summary="Endpoint options for batch and streaming jobs with checkpointing, and the reference table of those options",summary-hash=e3b0c442]
-=== Advanced Configuration Examples
-
-[summary="executionMode=BATCH, parallelism and jobName on the flink:datastream endpoint; Java, XML, YAML",summary-hash=ed17c103]
-==== Batch Processing with Configuration
-
-Configure a DataStream endpoint for batch processing with custom settings:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("direct:batchProcess")
-    .to("flink:datastream?dataStream=#myDataStream&dataStreamCallback=#myCallback&executionMode=BATCH&parallelism=4&jobName=MyBatchJob");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="direct:batchProcess"/>
-  <to uri="flink:datastream?dataStream=#myDataStream&amp;dataStreamCallback=#myCallback&amp;executionMode=BATCH&amp;parallelism=4&amp;jobName=MyBatchJob"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: direct:batchProcess
-      steps:
-        - to:
-            uri: flink:datastream
-            parameters:
-              dataStream: "#myDataStream"
-              dataStreamCallback: "#myCallback"
+              dataStream: "#lines"
+              dataStreamCallback: "#count"
               executionMode: BATCH
               parallelism: 4
-              jobName: MyBatchJob
+              jobName: count-words
+        - log:
+            message: "${body}"
 ----
 ====
 
-[summary="executionMode=STREAMING with checkpointInterval, checkpointingMode, checkpointTimeout, minPauseBetweenCheckpoints, maxParallelism; Java, XML, YAML",summary-hash=b8b8d6ca]
-==== Streaming with Checkpointing
+[summary="execute waits, executeAsync gives a JobClient at once, executeAndCollect returns a list; VoidDataStreamCallback returns nothing",summary-hash=c821dca4]
+== [[_common_patterns]][[_counting_elements]][[_collecting_results]]Start the Job in the Right Way
 
-Configure a streaming job with checkpointing for fault tolerance:
+[cols="3,5",options="header"]
+|===
+| You call | What happens
+
+| `executeAndCollect(100)`
+| Waits for the job, and gives the first 100 results as a `List`
+
+| `execute()`
+| Waits until the job is done. An endless job never is, so the route hangs
+
+| `executeAsync()`
+| Starts the job, and the route goes on at once. Use it for an endless job
+|===
+
+When your job has no result for the route, extend `VoidDataStreamCallback`. The body is then empty.
+
+[summary="executeAsync with executionMode=STREAMING, checkpointInterval, checkpointTimeout and minPauseBetweenCheckpoints; the callback returns the job ID",summary-hash=e110dab1]
+== [[_real_time_streaming_example]][[_streaming_with_checkpointing]]An Endless Job
+
+This job never ends. The route starts it, and gets its ID:
+
+._Java-only: a callback that starts a job and does not wait_
+[source,java]
+----
+DataStream<Long> numbers = env.fromSequence(1, Long.MAX_VALUE);
+DataStreamCallback<String> start = (stream, payloads) -> {
+    stream.filter(n -> (Long) n % 50_000_000 == 0).print();
+    JobClient job = stream.getExecutionEnvironment().executeAsync();
+    return job.getJobID().toString();
+};
+getContext().getRegistry().bind("numbers", numbers);
+getContext().getRegistry().bind("startJob", start);
+----
 
 [tabs]
 ====
@@ -258,8 +170,12 @@ Java::
 +
 [source,java]
 ----
-from("direct:streamProcess")
-    .to("flink:datastream?dataStream=#myDataStream&dataStreamCallback=#streamCallback&executionMode=STREAMING&checkpointInterval=60000&checkpointingMode=EXACTLY_ONCE&checkpointTimeout=120000&minPauseBetweenCheckpoints=30000&parallelism=8&maxParallelism=128&jobName=StreamingPipeline");
+from("direct:start")
+    .to("flink:datastream?dataStream=#numbers"
+        + "&dataStreamCallback=#startJob&executionMode=STREAMING"
+        + "&checkpointInterval=60000&checkpointTimeout=120000"
+        + "&minPauseBetweenCheckpoints=30000&jobName=all-numbers")
+    .log("The job ${body} runs");
 ----
 
 XML::
@@ -267,8 +183,12 @@ XML::
 [source,xml]
 ----
 <route>
-  <from uri="direct:streamProcess"/>
-  <to uri="flink:datastream?dataStream=#myDataStream&amp;dataStreamCallback=#streamCallback&amp;executionMode=STREAMING&amp;checkpointInterval=60000&amp;checkpointingMode=EXACTLY_ONCE&amp;checkpointTimeout=120000&amp;minPauseBetweenCheckpoints=30000&amp;parallelism=8&amp;maxParallelism=128&amp;jobName=StreamingPipeline"/>
+  <from uri="direct:start"/>
+  <to uri="flink:datastream?dataStream=#numbers&amp;
+           dataStreamCallback=#startJob&amp;executionMode=STREAMING&amp;
+           checkpointInterval=60000&amp;checkpointTimeout=120000&amp;
+           minPauseBetweenCheckpoints=30000&amp;jobName=all-numbers"/>
+  <log message="The job ${body} runs"/>
 </route>
 ----
 
@@ -278,26 +198,27 @@ YAML::
 ----
 - route:
     from:
-      uri: direct:streamProcess
+      uri: direct:start
       steps:
         - to:
             uri: flink:datastream
             parameters:
-              dataStream: "#myDataStream"
-              dataStreamCallback: "#streamCallback"
+              dataStream: "#numbers"
+              dataStreamCallback: "#startJob"
               executionMode: STREAMING
               checkpointInterval: 60000
-              checkpointingMode: EXACTLY_ONCE
               checkpointTimeout: 120000
               minPauseBetweenCheckpoints: 30000
-              parallelism: 8
-              maxParallelism: 128
-              jobName: StreamingPipeline
+              jobName: all-numbers
+        - log:
+            message: "The job ${body} runs"
 ----
 ====
 
+With `checkpointInterval`, Flink saves the state of the job every minute here, and can go on from there after a crash. In your own job, send the results to a system with `sinkTo`, and not with `print`.
+
 [summary="Table of executionMode, checkpoint options, parallelism, maxParallelism, jobName with defaults; applied to the StreamExecutionEnvironment",summary-hash=b52dc5f7]
-==== Configuration Options Reference
+== [[_configuration_options_reference]]Settings of the Job
 
 These options are set on the `StreamExecutionEnvironment` of the DataStream when the first message with that environment
 is processed, also for a DataStream of another environment in the `CamelFlinkDataStream` header. An invalid value fails
@@ -349,40 +270,29 @@ the start of the endpoint.
 A name given to `execute(jobName)` takes precedence.
 |===
 
+[summary="A local cluster by default; flink run on a cluster; the Camel CLI cannot run it; the MiniCluster message after executeAndCollect is harmless",summary-hash=46cd54ad]
+== Where the Job Runs
 
-[summary="Java DataStream snippets for counting elements and collecting results",summary-hash=e3b0c442]
-=== Common Patterns
+* `StreamExecutionEnvironment.getExecutionEnvironment()` starts a small Flink inside your application, when no cluster started it. For a cluster, use `createRemoteEnvironment` of Flink, with the address of the cluster and the JAR file with your job
+* Run it as a normal application, such as with Spring Boot or Camel Main. With `camel run`, Flink does not find its own classes, and the job fails with `ClassNotFoundException`
+* For data from files, add `org.apache.flink:flink-connector-files` in the Flink version of Camel. Each other connector is a dependency of its own too
+* After `executeAndCollect`, the log can show `MiniCluster is not yet running or has already been shut down`. The result is right
 
-[summary="Java-only: count with map to 1L and reduce(Long::sum)",summary-hash=4935f1f3]
-==== Counting Elements
+[summary="Links to the Flink DataStream API, the execution modes, and the checkpoints",summary-hash=78383acf]
+== [[_additional_resources]]More about Flink
 
-._Java-only: Flink DataStream API pattern_
+* https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/overview/[DataStream API]
+* https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/execution_mode/[Batch and streaming mode]
+* https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/fault-tolerance/checkpointing/[Checkpoints]
 
-[source,java]
+[summary="flink:datastream with options; the tables of component and endpoint options and headers",summary-hash=10ce27f7]
+== URI format
+
 ----
-// Use a custom sink or reduce operation
-dataStream
-    .map(e -> 1L)
-    .reduce(Long::sum)
-    .print();
-----
-
-[summary="Java-only: in batch mode, executeAndCollect() or a sink to collect results",summary-hash=a95d43d4]
-==== Collecting Results
-
-._Java-only: Flink DataStream API pattern_
-
-[source,java]
-----
-// In batch mode, use executeAndCollect() or a sink
-List<String> results = dataStream.executeAndCollect(1000);
+flink:datastream[?options]
 ----
 
-[summary="Links to the Flink DataStream API documentation and the Batch Execution Mode page",summary-hash=82131975]
-=== Additional Resources
-
-* https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/overview/[DataStream API Documentation]
-* https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/execution_mode/[Batch Execution Mode]
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

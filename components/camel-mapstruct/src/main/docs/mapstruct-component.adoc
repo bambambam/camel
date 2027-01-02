@@ -9,52 +9,41 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The camel-mapstruct component is used for converting POJOs using https://mapstruct.org/[MapStruct].
+Make an object of one class from an object of another class, such as an order of the shop from the order of a partner. You write only an interface. https://mapstruct.org/[MapStruct] makes the code from it when you compile, and Camel finds it.
 
 TIP: Is this the right one? See xref:manual::choosing.adoc#_transforming_a_message[Which one should I use] for transformations.
 
 include::partial$component-facts.adoc[]
 
-[summary="The mapstruct URI names the fully qualified class name of the POJO to convert to; the tables of options and headers",summary-hash=1f59edac]
-== URI format
+[summary="An OrderMapper interface with @Mapper and @Mapping; camel.component.mapstruct.mapper-package-name; mapstruct:com.acme.OrderDto between unmarshal and marshal",summary-hash=2535162b]
+== [[_usage]][[_setting_up_mapstruct]]Example
 
-----
-mapstruct:className[?options]
-----
+The names in `Order` and `OrderDto` are different, and the total should be a text. This mapper says how:
 
-include::partial$component-options-links.adoc[]
-
-Where `className` is the fully qualified class name of the POJO to convert to.
-
-[summary="Configuring mapper packages, and converting POJOs with the type converter or the mapstruct endpoint",summary-hash=e3b0c442]
-== Usage
-
-[summary="mapperPackageName (camel.component.mapstruct.mapper-package-name) scanned for Mapper classes, registered as type converters; convertBodyTo",summary-hash=a210447f]
-=== Setting up MapStruct
-
-The camel-mapstruct component must be configured with one or more package names for classpath scanning MapStruct _Mapper_ classes.
-This is necessary because the _Mapper_ classes are to be used for converting POJOs with MapStruct.
-
-For example, to set up two packages, you can do the following:
-
-._Java-only: configuring MapStruct mapper packages programmatically_
+._Java-only: a MapStruct mapper_
 [source,java]
 ----
-MapstructComponent mc = context.getComponent("mapstruct", MapstructComponent.class);
-mc.setMapperPackageName("com.foo.mapper,com.bar.mapper");
+package com.acme;
+
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+
+@Mapper
+public interface OrderMapper {
+
+    @Mapping(source = "id", target = "orderId")
+    @Mapping(source = "customerName", target = "customer")
+    @Mapping(source = "total", target = "total", numberFormat = "#0.00 EUR")
+    OrderDto toDto(Order order);
+}
 ----
 
-This can also be configured in `application.properties`:
+Tell Camel in which packages the mappers are, and name the class that you want in the route:
 
 [source,properties]
 ----
-camel.component.mapstruct.mapper-package-name = com.foo.mapper,com.bar.mapper
+camel.component.mapstruct.mapper-package-name = com.acme
 ----
-
-Camel will on startup scan these packages for classes which names ends with _Mapper_. These classes
-are then introspected to discover the mapping methods. These mapping methods are then registered
-into the Camel xref:manual::type-converter.adoc[Type Converter] registry. This means that you can
-also use type converter to convert the POJOs with MapStruct, such as:
 
 [tabs]
 ====
@@ -62,8 +51,11 @@ Java::
 +
 [source,java]
 ----
-from("direct:foo")
-    .convertBodyTo(MyFooDto.class);
+from("file:orders")
+    .unmarshal().json(Order.class)
+    .to("mapstruct:com.acme.OrderDto")
+    .marshal().json()
+    .to("file:out");
 ----
 
 XML::
@@ -71,8 +63,15 @@ XML::
 [source,xml]
 ----
 <route>
-  <from uri="direct:foo"/>
-  <convertBodyTo type="MyFooDto"/>
+  <from uri="file:orders"/>
+  <unmarshal>
+    <json unmarshalType="com.acme.Order"/>
+  </unmarshal>
+  <to uri="mapstruct:com.acme.OrderDto"/>
+  <marshal>
+    <json/>
+  </marshal>
+  <to uri="file:out"/>
 </route>
 ----
 
@@ -82,21 +81,62 @@ YAML::
 ----
 - route:
     from:
-      uri: direct:foo
+      uri: file:orders
       steps:
-        - convertBodyTo:
-            type: MyFooDto
+        - unmarshal:
+            json:
+              unmarshalType: com.acme.Order
+        - to:
+            uri: mapstruct:com.acme.OrderDto
+        - marshal:
+            json: {}
+        - to:
+            uri: file:out
 ----
 ====
 
-Where `MyFooDto` is a POJO that MapStruct is able to convert to/from.
+.orders/1.json
+[source,json]
+----
+{"id": 4711, "customerName": "Ann", "total": 1120.5}
+----
 
-[summary="mapstruct endpoint as a route step in Java, XML, YAML; mandatory=false gives null body; no void or @MappingTarget methods; duplicate mappers",summary-hash=2d58dc80]
-=== Using the mapstruct endpoint
+.out/1.json
+[source,json]
+----
+{"customer":"Ann","orderId":"4711","total":"1120.50 EUR"}
+----
 
-The same conversion can be a step of the route with the `mapstruct` endpoint, whose path is the fully qualified
-class name of the POJO to convert the message body to. This makes the mapping visible in the route, and with
-`mandatory=false` a body that no mapper can convert becomes null (no body) instead of failing:
+The name of the mapper must end with `Mapper`, or Camel does not find it. Camel takes all methods of these mappers, and picks the one from the class of the body to the class in the URI. Several packages are separated by a comma.
+
+[summary="mapstruct-processor as an annotation processor of the maven-compiler-plugin",summary-hash=e5b69b20]
+== Set Up the Build
+
+MapStruct makes the code of the mapper when Java compiles the interface. For this, Maven needs its processor. Use the same version as `camel-mapstruct` does:
+
+[source,xml]
+----
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <configuration>
+    <annotationProcessorPaths>
+      <path>
+        <groupId>org.mapstruct</groupId>
+        <artifactId>mapstruct-processor</artifactId>
+        <version>1.6.3</version>
+      </path>
+    </annotationProcessorPaths>
+  </configuration>
+</plugin>
+----
+
+The Camel CLI compiles Java files without this processor. To use a mapper there, build it in a Maven project first.
+
+[summary="convertBodyTo with the target class uses the same mapper; mandatory=false gives a null body",summary-hash=bc9aed54]
+== [[_using_the_mapstruct_endpoint]]With convertBodyTo
+
+Each method of a mapper is also a xref:manual::type-converter.adoc[type converter] of Camel. So this does the same as the endpoint:
 
 [tabs]
 ====
@@ -104,8 +144,8 @@ Java::
 +
 [source,java]
 ----
-from("direct:foo")
-    .to("mapstruct:com.foo.MyFooDto")
+from("direct:order")
+    .convertBodyTo(OrderDto.class)
     .to("direct:process");
 ----
 
@@ -114,8 +154,8 @@ XML::
 [source,xml]
 ----
 <route>
-  <from uri="direct:foo"/>
-  <to uri="mapstruct:com.foo.MyFooDto"/>
+  <from uri="direct:order"/>
+  <convertBodyTo type="com.acme.OrderDto"/>
   <to uri="direct:process"/>
 </route>
 ----
@@ -126,19 +166,31 @@ YAML::
 ----
 - route:
     from:
-      uri: direct:foo
+      uri: direct:order
       steps:
-        - to:
-            uri: mapstruct:com.foo.MyFooDto
+        - convertBodyTo:
+            type: com.acme.OrderDto
         - to:
             uri: direct:process
 ----
 ====
 
-NOTE: Camel does not support mapper methods defined with a `void` return type such as those used with `@MappingTarget`.
+The endpoint shows in the route, and in its pictures, that there is a mapping. It also has the option `mandatory=false`: then a body that no mapper can change becomes `null`, and the message does not fail.
 
-WARNING: If you define multiple mapping methods for the same from / to types, then the implementation chosen by
-Camel to do its type conversion is potentially non-deterministic.
+[summary="No void methods with @MappingTarget; only one method for each pair of classes",summary-hash=5adc1a20]
+== Good to Know
+
+* Camel cannot use a method that returns `void`, such as one with `@MappingTarget`
+* Have only one method from one class to another. With two of them, you do not know which one Camel takes
+
+[summary="mapstruct:className with options; the tables of component and endpoint options and headers",summary-hash=4535d29f]
+== URI format
+
+----
+mapstruct:className[?options]
+----
+
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

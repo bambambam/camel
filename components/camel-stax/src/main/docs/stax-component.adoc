@@ -9,217 +9,46 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The StAX component allows messages to be processed through a SAX
-http://download.oracle.com/javase/6/docs/api/org/xml/sax/ContentHandler.html[ContentHandler]. +
-Another feature of this component is to allow iterating over JAXB
-records using StAX, for example, using the xref:eips:split-eip.adoc[Split EIP].
+Work with very large XML files, without having the whole file in memory. There are two ways: split the file into Java objects, or let a handler of your own read it.
 
 include::partial$component-facts.adoc[]
 
-[summary="stax:content-handler-class, or stax:#myHandler looked up per message; a singleton bean is shared by concurrent messages, use prototype scope",summary-hash=956ba422]
-== URI format
+[summary="split with StAXBuilder.stax(Item.class) and streaming; the JAXB class Item; a bean with factoryMethod stax in XML and YAML",summary-hash=bace30de]
+== [[_usage]][[_iterate_over_a_collection_using_jaxb_and_stax]]Example: Split a File into Java Objects
 
-----
-stax:content-handler-class
-----
-
-include::partial$component-options-links.adoc[]
-
-example:
-
-----
-stax:org.superbiz.FooContentHandler
-----
-
-You can look up a `org.xml.sax.ContentHandler` bean from the Registry
-using the # syntax as shown:
-
-----
-stax:#myHandler
-----
-
-The bean is looked up in the Registry for each message, and is set as the message body after the parse.
-A singleton bean is the same `ContentHandler` for all messages: when messages are parsed at the same time
-(such as with `threads`, a parallel `split` or concurrent consumers), the parse events of these messages go into
-the same handler, and these messages get the same handler as their body.
-Register the bean with the prototype scope to get a new `ContentHandler` per message,
-or use the class name of the handler instead of the `#` syntax.
-
-
-[summary="Parsing with a SAX ContentHandler, and splitting JAXB records with StAXBuilder",summary-hash=e3b0c442]
-== Usage
-
-[summary="Body as text, bytes, stream, file, Source or DOM Document; the handler becomes the body; CountingHandler examples in Java and YAML",summary-hash=0d9029d4]
-=== Usage of a content handler as StAX parser
-
-The message body to parse can be text, bytes, a stream, a file or path, a `javax.xml.transform.Source` or a DOM `Document`.
-The message body after the handling is the handler itself.
-
-Here is an example:
-
-._Java-only: inline Processor class_
-[source,java]
-----
-from("file:target/in")
-  .to("stax:org.superbiz.handler.CountingHandler") 
-  // CountingHandler implements org.xml.sax.ContentHandler or extends org.xml.sax.helpers.DefaultHandler
-  .process(exchange -> {
-      CountingHandler handler = exchange.getIn().getBody(CountingHandler.class);
-      // do some great work with the handler
-  });
-----
-
-In YAML, the steps after the StAX endpoint get the handler as the message body.
-For example, with a counting handler that has a `getNumber()` method:
-
-[source,yaml]
-----
-- route:
-    from:
-      uri: file:target/in
-      steps:
-        - to:
-            uri: stax:org.superbiz.handler.CountingHandler
-        - log:
-            message: "The file has ${body.number} elements"
-----
-
-[summary="JAXB Records and Record classes; split(stax(Record.class)).streaming(), namespace aware toggle; StAXBuilder bean in XML and YAML",summary-hash=1e5c8737]
-=== Iterate over a collection using JAXB and StAX
-
-First, we suppose you have JAXB objects.
-
-For instance, a list of records in a wrapper object:
-
-._Java-only: Java JAXB annotated class_
-[source,java]
-----
-import java.util.ArrayList;
-import java.util.List;
-import jakarta.xml.bind.annotation.XmlAccessType;
-import jakarta.xml.bind.annotation.XmlAccessorType;
-import jakarta.xml.bind.annotation.XmlElement;
-import jakarta.xml.bind.annotation.XmlRootElement;
-
-@XmlAccessorType(XmlAccessType.FIELD)
-@XmlRootElement(name = "records")
-public class Records {
-    @XmlElement(required = true)
-    protected List<Record> record;
-
-    public List<Record> getRecord() {
-        if (record == null) {
-            record = new ArrayList<Record>();
-        }
-        return record;
-    }
-}
-----
-
-and
-
-._Java-only: Java JAXB annotated class_
-[source,java]
-----
-import jakarta.xml.bind.annotation.XmlAccessType;
-import jakarta.xml.bind.annotation.XmlAccessorType;
-import jakarta.xml.bind.annotation.XmlAttribute;
-import jakarta.xml.bind.annotation.XmlType;
-
-@XmlAccessorType(XmlAccessType.FIELD)
-@XmlType(name = "record", propOrder = { "key", "value" })
-public class Record {
-    @XmlAttribute(required = true)
-    protected String key;
-
-    @XmlAttribute(required = true)
-    protected String value;
-
-    public String getKey() {
-        return key;
-    }
-
-    public void setKey(String key) {
-        this.key = key;
-    }
-
-    public String getValue() {
-        return value;
-    }
-
-    public void setValue(String value) {
-        this.value = value;
-    }
-}
-----
-
-Then you get an XML file to process:
-
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<records>
-  <record value="v0" key="0"/>
-  <record value="v1" key="1"/>
-  <record value="v2" key="2"/>
-  <record value="v3" key="3"/>
-  <record value="v4" key="4"/>
-  <record value="v5" key="5"/>
-</records>
-----
-
-The StAX component provides an `StAXBuilder` which can be used when
-iterating XML elements with the Camel Splitter
-
-._Java-only: Java static method with class literal_
-[source,java]
-----
-from("file:target/in")
-    .split(stax(Record.class)).streaming()
-        .to("mock:records");
-----
-
-Where `stax` is a static method on
-`org.apache.camel.component.stax.StAXBuilder` which you can have static
-import in the Java code. The stax builder is by default namespace aware
-on the XMLReader it uses. You can turn this
-off by setting the boolean parameter to false, as shown below:
-
-._Java-only: Java static method with class literal_
-[source,java]
-----
-from("file:target/in")
-    .split(stax(Record.class, false)).streaming()
-        .to("mock:records");
-----
-
-Alternatively, the example above can use a bean for the `StAXBuilder`, as follows in XML or YAML:
+The file has many items, and the route handles one after the other:
 
 [tabs]
 ====
+Java::
++
+[source,java]
+----
+import org.apache.camel.component.stax.StAXBuilder;
+
+from("file:orders")
+    .split(StAXBuilder.stax(Item.class)).streaming()
+        .log("${body.quantity} x ${body.product}")
+    .end();
+----
+
 XML::
 +
 [source,xml]
 ----
 <camel>
-  <!-- use STaXBuilder to create the expression we want to use in the route below for splitting the XML file -->
-  <!-- notice we use the factoryMethod to define the stax method, and to pass in the parameter as a constructor -->
-  <bean name="staxRecord" type="org.apache.camel.component.stax.StAXBuilder" factoryMethod="stax">
+  <bean name="items" type="org.apache.camel.component.stax.StAXBuilder"
+        factoryMethod="stax">
     <constructors>
-      <!-- FQN class name of the POJO with the JAXB annotations -->
-      <constructor index="0" value="org.apache.camel.component.stax.model.Record"/>
+      <constructor index="0" value="com.acme.Item"/>
     </constructors>
   </bean>
 
   <route>
-    <!-- pickup XML files -->
-    <from uri="file:target/in"/>
+    <from uri="file:orders"/>
     <split streaming="true">
-      <!-- split the file using StAX (ref to bean above) -->
-      <!-- and use streaming mode in the splitter -->
-      <ref>staxRecord</ref>
-      <!-- and send each split to a mock endpoint, which will be a Record POJO instance -->
-      <to uri="mock:records"/>
+      <ref>items</ref>
+      <log message="${body.quantity} x ${body.product}"/>
     </split>
   </route>
 </camel>
@@ -230,27 +59,164 @@ YAML::
 [source,yaml]
 ----
 - beans:
-    - name: staxRecord
+    - name: items
       type: org.apache.camel.component.stax.StAXBuilder
       factoryMethod: stax
       constructors:
-        0: org.apache.camel.component.stax.model.Record
+        0: com.acme.Item
 - route:
     from:
-      uri: file:target/in
+      uri: file:orders
       steps:
         - split:
+            streaming: true
             expression:
               ref:
-                expression: staxRecord
-            streaming: true
+                expression: items
             steps:
-              - to:
-                  uri: mock:records
+              - log:
+                  message: "${body.quantity} x ${body.product}"
 ----
 ====
 
-To turn off namespace awareness in YAML, add `1: false` to the `constructors` of the bean.
+.orders/1.xml
+[source,xml]
+----
+<order id="1">
+  <item product="Pen" quantity="50"/>
+  <item product="Lamp" quantity="2"/>
+</order>
+----
+
+._Java-only: the JAXB class for one item_
+[source,java]
+----
+package com.acme;
+
+import jakarta.xml.bind.annotation.XmlAttribute;
+import jakarta.xml.bind.annotation.XmlRootElement;
+
+@XmlRootElement(name = "item")
+public class Item {
+
+    private String product;
+    private int quantity;
+
+    @XmlAttribute
+    public String getProduct() {
+        return product;
+    }
+
+    public void setProduct(String product) {
+        this.product = product;
+    }
+
+    @XmlAttribute
+    public int getQuantity() {
+        return quantity;
+    }
+
+    public void setQuantity(int quantity) {
+        this.quantity = quantity;
+    }
+}
+----
+
+It writes `50 x Pen` and `2 x Lamp`.
+
+* The name in `@XmlRootElement`, or in `@XmlType` when there is none, says which elements of the file you get. They can be at any depth
+* Keep `streaming`. Without it, the split collects all objects first
+* Namespaces are on. To ignore them, write `stax(Item.class, false)`, or give the bean the value `false` as the constructor argument with the index 1
+* In the Camel CLI, the XML and YAML need `--dep=camel:stax`, as the bean has a class of this component
+
+To get each element as XML text and not as an object, use the xref:languages:xtokenize-language.adoc[XML Tokenize] language. It needs no class.
+
+[summary="stax:com.acme.ItemCounter: a class that extends DefaultHandler; the handler is the body after the endpoint",summary-hash=d7934019]
+== [[_usage_of_a_content_handler_as_stax_parser]]Read a File with Your Own Handler
+
+The endpoint calls your handler for each element of the file. After it, the handler is the body, so the route can ask it for the result:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .to("stax:com.acme.ItemCounter")
+    .log("${header.CamelFileName} has ${body.number} items");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="stax:com.acme.ItemCounter"/>
+  <log message="${header.CamelFileName} has ${body.number} items"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: stax:com.acme.ItemCounter
+        - log:
+            message: "${header.CamelFileName} has ${body.number} items"
+----
+====
+
+._Java-only: a handler that counts the items_
+[source,java]
+----
+package com.acme;
+
+import org.xml.sax.Attributes;
+import org.xml.sax.helpers.DefaultHandler;
+
+public class ItemCounter extends DefaultHandler {
+
+    private int number;
+
+    @Override
+    public void startElement(String uri, String name, String qName, Attributes attributes) {
+        if ("item".equals(name)) {
+            number++;
+        }
+    }
+
+    public int getNumber() {
+        return number;
+    }
+}
+----
+
+It writes `1.xml has 2 items`.
+
+The handler is a https://docs.oracle.com/en/java/javase/21/docs/api/java.xml/org/xml/sax/ContentHandler.html[`ContentHandler`]. Each message gets a new one. The body can be text, bytes, a stream, a file, a `javax.xml.transform.Source` or a DOM `Document`.
+
+[summary="stax:#myHandler looks up a bean for each message; a singleton is shared by messages that run at the same time, so use the prototype scope",summary-hash=e1d36a6c]
+== A Bean as the Handler
+
+With `stax:#myHandler`, Camel takes the bean `myHandler`, for example one that needs a database.
+
+CAUTION: A normal bean is one object for all messages. When two messages are read at the same time, such as with `threads` or a parallel split, their elements get mixed. Make the bean with the scope `prototype`, so each message gets its own, or use the name of the class.
+
+[summary="stax:contentHandlerClass with options; the tables of component and endpoint options and headers",summary-hash=8ea61ba4]
+== URI format
+
+----
+stax:contentHandlerClass
+----
+
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

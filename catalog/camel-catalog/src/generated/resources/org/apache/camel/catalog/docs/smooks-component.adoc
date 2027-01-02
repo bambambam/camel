@@ -9,35 +9,16 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The Camel Smooks component uses https://www.smooks.org/[Smooks] to break up the structured data (EDI, CSV, POJO, etc...) of a Camel message body into fragments. These fragments can be processed independently of one another from within Smooks.
+Take a large message apart, and send the parts to different places, while https://www.smooks.org/[Smooks] reads it. It can read XML, CSV, EDI, JSON and YAML, and does not need the whole message in memory.
 
-The body is read by the reader of the Smooks configuration (XML by default) as text, bytes, a stream or a file (a `java.io.File`, a `java.nio.file.Path`, or the file of a file or remote file consumer). A `javax.xml.transform.sax.SAXSource` body is read from its `InputSource`: its `XMLReader` is not used. A POJO is read when the body is a `org.smooks.io.source.JavaSource` that holds it: a POJO, a `Map` or a `List` as the body itself fails.
-
-Common applications of Smooks include:
-
-* transformation: EDI to CSV, POJO to EDI, POJO to XML, and so on.
-* scalable processing: process huge payloads while keeping a small memory footprint.
-* split, transform, and route fragments to destinations such as JMS queues, file systems, and databases.
-* enrichment: enrich fragments with data from a database or other data sources.
-* Java binding: populate POJOs from a source such as CSV, EDI, XML, and other POJOs.
-
-Use the xref:dataformats:smooks-dataformat.adoc[Smooks Data Format] instead of this component when you are primarily interested in transformation and binding. This should be used for other Smooks features, like routing.
+When you only want to change a format or to fill Java objects, the xref:dataformats:smooks-dataformat.adoc[Smooks data format] is easier.
 
 include::partial$component-facts.adoc[]
 
-[summary="smooks://smooks-config-path naming the Smooks configuration; the tables of options and headers",summary-hash=26e32f28]
-== URI Format
+[summary="smooks:route-items.xml with jb:bean and camel:route sends each item of an XML order to direct:large or direct:small by its quantity",summary-hash=7619a572]
+== [[_bean_routing]]Example
 
-....
-smooks://smooks-config-path[?options]
-....
-
-include::partial$component-options-links.adoc[]
-
-[summary="Reference a Smooks config from a route in Java or YAML; the output is a stream unless core:exports sets a sink like StringSink; several give a List",summary-hash=9317e0e1]
-== Usage
-
-Using the Smooks component lets you leverage all the features of Smooks, such as transformation and fragment-driven routing, from within Camel. You can take an existing Smooks configuration and reference it from your Camel routes as shown below:
+Each item of an order goes to another route. Large quantities come from the main warehouse:
 
 [tabs]
 ====
@@ -45,9 +26,34 @@ Java::
 +
 [source,java]
 ----
-from("file:inputDir?noop=true")
-    .to("smooks:smooks-config.xml")
-    .to("jms:queue:order");
+from("file:orders")
+    .to("smooks:route-items.xml");
+
+from("direct:large")
+    .log("Main warehouse: ${body}");
+
+from("direct:small")
+    .log("Shop: ${body}");
+----
+
+XML::
++
+[source,xml]
+----
+<routes>
+  <route>
+    <from uri="file:orders"/>
+    <to uri="smooks:route-items.xml"/>
+  </route>
+  <route>
+    <from uri="direct:large"/>
+    <log message="Main warehouse: ${body}"/>
+  </route>
+  <route>
+    <from uri="direct:small"/>
+    <log message="Shop: ${body}"/>
+  </route>
+</routes>
 ----
 
 YAML::
@@ -56,89 +62,248 @@ YAML::
 ----
 - route:
     from:
-      uri: file:inputDir
-      parameters:
-        noop: true
+      uri: file:orders
       steps:
         - to:
-            uri: smooks:smooks-config.xml
-        - to:
-            uri: jms:queue:order
+            uri: smooks:route-items.xml
+
+- route:
+    from:
+      uri: direct:large
+      steps:
+        - log:
+            message: "Main warehouse: ${body}"
+
+- route:
+    from:
+      uri: direct:small
+      steps:
+        - log:
+            message: "Shop: ${body}"
 ----
 ====
 
-The Smooks component is configured with a mandatory configuration file, which is `smooks-config.xml` in the example above. It is not clear what type of output the component is producing from looking at the above route. By default, the message body output is a stream but the type of output can be changed by configuring `{https://www.smooks.org/xsd/smooks/smooks-core-1.6.xsd}exports` in the Smooks configuration as shown next:
-
-.smooks-config.xml
+.orders/1.xml
 [source,xml]
 ----
-<smooks-resource-list xmlns="https://www.smooks.org/xsd/smooks-2.0.xsd"
-        xmlns:edi="https://www.smooks.org/xsd/smooks/edi-2.0.xsd"
-        xmlns:core="https://www.smooks.org/xsd/smooks/smooks-core-1.6.xsd">
-
-    <core:exports>
-        <core:result type="org.smooks.io.sink.StringSink"/>
-    </core:exports>
-
-    <edi:parser schemaUri="/edi-mapping-model.dfdl.xsd" segmentTerminator="%NL;" dataElementSeparator="*"
-                compositeDataElementSeparator="^"/>
-
-</smooks-resource-list>
+<order id="1">
+  <item product="Pen" quantity="50"/>
+  <item product="Lamp" quantity="2"/>
+</order>
 ----
 
-The `{https://www.smooks.org/xsd/smooks/smooks-core-1.6.xsd}exports` element in this example configures Smooks to export the execution result to Camel as a string. Keep in mind that exporting the result as string means that the whole result will be kept in-memory which could cause unexpected performance issues for large payloads.
-
-When several results are exported, the message body is a `List` of the results, ordered by the class name of their sink type (for example, the result of a `org.smooks.io.sink.JavaSink` comes before the result of a `org.smooks.io.sink.StringSink`).
-
-[summary="camel:route in the Smooks config routes a bean such as orderItem to endpoints by if conditions or routeOnElement; or a pipeline with templates",summary-hash=fc2c57c8]
-=== Bean routing
-
-Smooks is capable of routing fragments to Camel endpoints using the `{https://www.smooks.org/xsd/smooks/camel-1.5.xsd}route` element from the Smooks configuration. As an example, you can route to an endpoint by declaring the following in your Smooks configuration:
-
-.smooks-config.xml
+.route-items.xml, the Smooks configuration
 [source,xml]
 ----
 <smooks-resource-list xmlns="https://www.smooks.org/xsd/smooks-2.0.xsd"
                       xmlns:jb="https://www.smooks.org/xsd/smooks/javabean-1.6.xsd"
                       xmlns:camel="https://www.smooks.org/xsd/smooks/camel-1.5.xsd">
-
-  <!-- Create some bean instances from the input source... -->
-  <jb:bean beanId="orderItem"  ...>
-    <!-- etc... See Smooks Java Binding docs -->
+  <jb:bean beanId="item" class="java.util.HashMap" createOnElement="order/item">
+    <jb:value property="product" data="item/@product"/>
+    <jb:value property="quantity" data="item/@quantity" decoder="Integer"/>
   </jb:bean>
-
-  <!-- Route bean to camel endpoints... -->
-  <camel:route beanId="orderItem">
-    <camel:to endpoint="direct:slow" if="orderItem.priority == 'Normal'"/>
-    <camel:to endpoint="direct:express" if="orderItem.priority == 'High'"/>
+  <camel:route beanId="item">
+    <camel:to endpoint="direct:large" if="item.quantity &gt; 10"/>
+    <camel:to endpoint="direct:small" if="item.quantity &lt;= 10"/>
   </camel:route>
-
 </smooks-resource-list>
 ----
 
-The file above configures Smooks to route the Java bean `orderItem` in the https://www.smooks.org/documentation/#bean_context[bean context] to the endpoints `direct:slow` and `direct:express`, depending on whether the `priority` field of the `orderItem` instance is equal to `Normal` or `High`. It is possible to route based on an event selector rather than a condition thanks to the `routeOnElement` XML attribute:
+It writes:
 
-.smooks-config.xml
+[source,text]
+----
+Main warehouse: {product=Pen, quantity=50}
+Shop: {product=Lamp, quantity=2}
+----
+
+* `jb:bean` makes an object for each `item` element. Here it is a `HashMap`, and it can be a class of your own
+* `camel:route` sends this object to an endpoint of Camel, and `if` says when
+* After the endpoint, the body of the first route is the result of Smooks, which is the order itself here
+
+To send the object at another moment, such as at the end of the order, name the element with `routeOnElement`:
+
+[source,xml]
+----
+<camel:route beanId="order" routeOnElement="order">
+  <camel:to endpoint="direct:all"/>
+</camel:route>
+----
+
+To send a text and not an object, such as XML or CSV, use a template in a https://www.smooks.org/documentation/#pipeline[pipeline].
+
+[summary="csv:reader with fields turns CSV lines into XML; core:exports with a StringSink; the smooks-csv-cartridge dependency",summary-hash=0896d410]
+== Read CSV and Other Formats
+
+Smooks reads XML, unless the configuration has a reader for another format. This one makes XML from CSV:
+
+.csv-to-xml.xml
 [source,xml]
 ----
 <smooks-resource-list xmlns="https://www.smooks.org/xsd/smooks-2.0.xsd"
-                      xmlns:jb="https://www.smooks.org/xsd/smooks/javabean-1.6.xsd"
-                      xmlns:camel="https://www.smooks.org/xsd/smooks/camel-1.5.xsd">
-
-  <!-- Create some bean instances from the input source... -->
-  <jb:bean beanId="orderItem"  ...>
-    <!-- etc... See Smooks Java Binding docs -->
-  </jb:bean>
-
-  <!-- Route bean to camel endpoints... -->
-  <camel:route beanId="orderItem" routeOnElement="order">
-    <camel:to endpoint="direct:all"/>
-  </camel:route>
-
+                      xmlns:core="https://www.smooks.org/xsd/smooks/smooks-core-1.6.xsd"
+                      xmlns:csv="https://www.smooks.org/xsd/smooks/csv-1.7.xsd">
+  <core:exports>
+    <core:result type="org.smooks.io.sink.StringSink"/>
+  </core:exports>
+  <csv:reader fields="id,customer,total"/>
 </smooks-resource-list>
 ----
 
-NOTE: instead of routing complex objects to Camel, a https://www.smooks.org/documentation/#pipeline[pipeline] allows you to have a template (e.g., FreeMarker) reference the beans and then route the evaluated template as string (e.g., XML, CSV, etc.) to Camel.
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:csv-orders")
+    .to("smooks:csv-to-xml.xml")
+    .to("file:out?fileName=${file:name.noext}.xml");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:csv-orders"/>
+  <to uri="smooks:csv-to-xml.xml"/>
+  <to uri="file:out?fileName=${file:name.noext}.xml"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:csv-orders
+      steps:
+        - to:
+            uri: smooks:csv-to-xml.xml
+        - to:
+            uri: file:out
+            parameters:
+              fileName: "${file:name.noext}.xml"
+----
+====
+
+The line `4711,Ann,1120.50` becomes:
+
+[source,xml]
+----
+<csv-set>
+  <csv-record number="1">
+    <id>4711</id><customer>Ann</customer><total>1120.50</total>
+  </csv-record>
+</csv-set>
+----
+
+`camel-smooks` has the parts for EDI and for Java objects. For the others, add the one that you need, with the group `org.smooks.cartridges`:
+
+[cols="2,3,1",options="header"]
+|===
+| Format | Dependency | Version
+
+| CSV
+| `smooks-csv-cartridge`
+| 2.0.3
+
+| JSON
+| `smooks-json-cartridge`
+| 2.0.3
+
+| YAML
+| `smooks-yaml-cartridge`
+| 2.0.3
+
+| Fixed length
+| `smooks-fixed-length-cartridge`
+| 2.0.3
+
+| EDIFACT
+| `smooks-edifact-cartridge`
+| 2.1.0
+|===
+
+These versions belong to Smooks 2.2.1. Without the dependency, the route does not start, and the error says that the element, such as `csv:reader`, is invalid.
+
+[summary="The body is a stream by default; core:exports with StringSink or JavaSink; several exports give a List ordered by the class name of the sink",summary-hash=f82dad9c]
+== [[_usage]]The Result
+
+By default, the body after the endpoint is a stream. With `core:exports`, as in the CSV example, you choose another form:
+
+[cols="2,4",options="header"]
+|===
+| Type | The body
+
+| `org.smooks.io.sink.StringSink`
+| A text. All of it is in memory, so do not use it for very large messages
+
+| `org.smooks.io.sink.JavaSink`
+| The Java object whose `beanId` is in the attribute `extract`
+|===
+
+With more than one export, the body is a `List`. It is sorted by the name of the type, so `JavaSink` comes before `StringSink`.
+
+[summary="Body types of the input: text, bytes, stream, file; SAXSource; a POJO only inside a JavaSource",summary-hash=f22cf1a3]
+== What the Body Can Be
+
+* Text, bytes, a stream or a file
+* A `javax.xml.transform.sax.SAXSource`. Smooks reads its `InputSource`, and does not use its `XMLReader`
+* A Java object, when it is inside an `org.smooks.io.source.JavaSource`. An object, a `Map` or a `List` as the body itself fails
+
+[summary="reportPath writes an HTML report of one run; slow, not for production",summary-hash=c79b9c7d]
+== Find a Mistake
+
+With `reportPath`, Smooks writes a page that shows what it did for each element:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .to("smooks:route-items.xml?reportPath=target/report.html");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="smooks:route-items.xml?reportPath=target/report.html"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: smooks:route-items.xml
+            parameters:
+              reportPath: target/report.html
+----
+====
+
+Each message writes the file again. This is slow, so do not use it in production.
+
+[summary="smooks:smooksConfig with options; the tables of component and endpoint options and headers",summary-hash=5b1d39d3]
+== URI format
+
+----
+smooks:smooksConfig[?options]
+----
+
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

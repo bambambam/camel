@@ -9,107 +9,16 @@
 :component-header: Both producer and consumer are supported
 :category: transformation
 
-The Flatpack component supports fixed width and delimited file parsing
-via the http://flatpack.sourceforge.net[FlatPack library]. +
- *Notice:* This component only supports consuming from flatpack files to
-Object model. You can not (yet) write from Object model to flatpack
-format.
+Read text files with columns, where each line is a record: with a sign between the values, such as CSV, or with a fixed length for each value. Each line becomes a message. The library is http://flatpack.sourceforge.net[FlatPack].
+
+To write such files, or to read one in the middle of a route, use the xref:dataformats:flatpack-dataformat.adoc[Flatpack data format].
 
 include::partial$component-facts.adoc[]
 
-[summary="flatpack:delim or flatpack:fixed with a pzmap.xml config file, or flatpack:someName for delimited without config; tables of options and headers",summary-hash=fd29bb36]
-== URI format
+[summary="file:orders to flatpack:orders; a second route from flatpack:orders gets each line, convertBodyTo Map; a CSV file with column names",summary-hash=8e44b43f]
+== [[_usage]][[_using_as_an_endpoint]]Example
 
-----
-flatpack:[delim|fixed]:flatPackConfig.pzmap.xml[?options]
-----
-
-Or for a delimited file handler with no configuration file just use
-
-----
-flatpack:someName[?options]
-----
-
-include::partial$component-options-links.adoc[]
-
-[summary="flatpack:fixed:foo.pzmap.xml, flatpack:delim:bar.pzmap.xml and flatpack:foo endpoints; then body, header and trailer records, data format",summary-hash=a6b7759d]
-== Usage
-
-* `flatpack:fixed:foo.pzmap.xml` creates a fixed-width endpoint using
-the `foo.pzmap.xml` file configuration.
-* `flatpack:delim:bar.pzmap.xml` creates a delimited endpoint using the
-`bar.pzmap.xml` file configuration.
-* `flatpack:foo` creates a delimited endpoint called `foo` with no file
-configuration.
-
-[summary="DataSet body converts to Map (splitRows=true, one DataSetRow each) or List (splitRows=false); producer takes File or Path; a failed row stops it",summary-hash=c225afed]
-=== Message Body
-
-The component delivers the data in the IN message as a Flatpack
-`net.sf.flatpack.DataSet` object that has
-converters for `java.util.Map` or `java.util.List`. +
- Usually you want the `Map` if you process one row at a time
-(`splitRows=true`). Use `List` for the entire content
-(`splitRows=false`), where each element in the list is a `Map`. +
- Each `Map` contains the key for the column name and its corresponding
-value.
-
-For example, to get the firstname from the sample below:
-
-._Java-only: accessing row data from the exchange body_
-[source,java]
-----
-  Map row = exchange.getIn().getBody(Map.class);
-  String firstName = row.get("FIRSTNAME");
-----
-
-With `splitRows=true`, every message has its own read-only `DataSet` with only its row
-(`org.apache.camel.component.flatpack.DataSetRow`), so the body can go to an asynchronous step (such as `seda` or `wireTap`)
-before it is converted. Converting it to a `List` gives a `List` with that one row.
-
-With `splitRows=false`, the body is the whole `DataSet` and is not on a row: convert it to a `List`, as converting it
-to a `Map` fails.
-
-The producer accepts the same bodies as the file consumer sends, and a `java.io.File` or `java.nio.file.Path` too.
-When the route that consumes the rows fails on a row, the exception fails the producer, and the next rows are not sent.
-
-[summary="Header and trailer records need the lowercase record ids header and trailer; pzmap XML example with RECORD and COLUMN",summary-hash=3922604a]
-=== Header and Trailer records
-
-The header and trailer notions in Flatpack are supported. However, you
-*must* use fixed record IDs:
-
-* `header` for the header record (must be lowercase)
-* `trailer` for the trailer record (must be lowercase)
-
-The example below illustrates this fact that we have a header and a
-trailer. You can omit one or both of them if not needed.
-
-[source,xml]
-----
-    <RECORD id="header" startPosition="1" endPosition="3" indicator="HBT">
-        <COLUMN name="INDICATOR" length="3"/>
-        <COLUMN name="DATE" length="8"/>
-    </RECORD>
-
-    <COLUMN name="FIRSTNAME" length="35" />
-    <COLUMN name="LASTNAME" length="35" />
-    <COLUMN name="ADDRESS" length="100" />
-    <COLUMN name="CITY" length="100" />
-    <COLUMN name="STATE" length="2" />
-    <COLUMN name="ZIP" length="5" />
-
-    <RECORD id="trailer" startPosition="1" endPosition="3" indicator="FBT">
-        <COLUMN name="INDICATOR" length="3"/>
-        <COLUMN name="STATUS" length="7"/>
-    </RECORD>
-----
-
-[summary="Sending files to flatpack:foo and consuming the rows in a separate route, in Java, XML and YAML",summary-hash=689e8b46]
-=== Using as an Endpoint
-
-A common use case is sending a file to this endpoint for further
-processing in a separate route. For example:
+One route sends the file to the endpoint. A second route starts with the same endpoint, and gets one message for each line:
 
 [tabs]
 ====
@@ -117,11 +26,13 @@ Java::
 +
 [source,java]
 ----
-from("file://someDirectory")
-    .to("flatpack:foo");
+from("file:orders")
+    .to("flatpack:orders");
 
-from("flatpack:foo")
-    ...
+from("flatpack:orders")
+    .convertBodyTo(Map.class)
+    .log("Line ${header.CamelFlatpackCounter}: ${body[customer]} pays"
+        + " ${body[total]}");
 ----
 
 XML::
@@ -130,12 +41,13 @@ XML::
 ----
 <routes>
   <route>
-      <from uri="file://someDirectory"/>
-      <to uri="flatpack:foo"/>
+    <from uri="file:orders"/>
+    <to uri="flatpack:orders"/>
   </route>
   <route>
-      <from uri="flatpack:foo"/>
-      ...
+    <from uri="flatpack:orders"/>
+    <convertBodyTo type="java.util.Map"/>
+    <log message="Line ${header.CamelFlatpackCounter}: ${body[customer]} pays ${body[total]}"/>
   </route>
 </routes>
 ----
@@ -146,141 +58,324 @@ YAML::
 ----
 - route:
     from:
-      uri: file://someDirectory
+      uri: file:orders
       steps:
         - to:
-            uri: flatpack:foo
+            uri: flatpack:orders
 
 - route:
     from:
-      uri: flatpack:foo
+      uri: flatpack:orders
       steps:
+        - convertBodyTo:
+            type: java.util.Map
         - log:
-            message: "${body}"
+            message: "Line ${header.CamelFlatpackCounter}: ${body[customer]} pays ${body[total]}"
 ----
 ====
 
-You can also convert the payload of each message created to a `Map` for
-easy Bean Integration
-
-[summary="Data format marshals List of Map rows to an OutputStream and unmarshals to a DataSetList; no header or trailer support on marshal",summary-hash=a151a9c4]
-=== Flatpack DataFormat
-
-The xref:flatpack-component.adoc[Flatpack] component ships with the Flatpack data
-format that can be used to format between fixed width or delimited text
-messages to a `List` of rows as `Map`.
-
-* marshal = from `List<Map<String, Object>>` to `OutputStream` (can be
-converted to `String`)
-* unmarshal = from `java.io.InputStream` (such as a `File` or `String`)
-to a `java.util.List` as an
-`org.apache.camel.component.flatpack.DataSetList` instance. +
- The result of the operation will contain all the data. If you need to
-process each row one by one you can split the exchange, using
-Splitter.
-
-*Notice:* The Flatpack library does currently not support header and
-trailers for the marshal operation.
-
-[summary="Data format options: definition, fixed, ignoreFirstRecord, textQualifier, delimiter, parserFactory, allowShortLines, ignoreExtraColumns",summary-hash=935e9f74]
-==== Options
-
-The data format has the following options:
-
-[width="100%",cols="10%,10%,80%",options="header",]
-|=======================================================================
-|Option |Default |Description
-
-|`definition` |`null` |The flatpack pzmap configuration file. Can be omitted in simpler
-situations, but its preferred to use the pzmap.
-
-|`fixed` |`false` |Delimited or fixed.
-
-|`ignoreFirstRecord` |`true` |Whether the first line is ignored for delimited files (for the column
-headers).
-
-|`textQualifier` |`"` |If the text is qualified with a char such as `"`.
-
-|`delimiter` |`,` |The delimiter char (could be `;` `,` or similar)
-
-|`parserFactory` |`null` |Uses the default Flatpack parser factory.
-
-|`allowShortLines` |`false` |Whether unmarshal pads a line that is shorter than
-the definition defines, instead of leaving it out.
-
-|`ignoreExtraColumns` |`false` |Whether unmarshal truncates a line that is longer
-than the definition defines, instead of leaving it out.
-|=======================================================================
-
-[summary="FlatpackDataFormat in Java: setDefinition to unmarshal files to a DataSetList, and setFixed, setIgnoreFirstRecord to marshal to a String",summary-hash=22799f53]
-=== Using the data format
-
-To use the data format, instantiate an instance and invoke the
-marshal or unmarshal operation in the route builder:
-
-._Java-only: programmatic FlatpackDataFormat configuration and unmarshal_
-[source,java]
+.orders/1.csv
+[source,text]
 ----
-  FlatpackDataFormat fp = new FlatpackDataFormat();
-  fp.setDefinition("INVENTORY-Delimited.pzmap.xml");
-  ...
-  from("file:order/in").unmarshal(fp).to("seda:queue:neworder");
+id,customer,total
+4711,Ann,1120.50
+4712,"Bob, Jr",8.00
 ----
 
-The sample above will read files from the `order/in` folder and
-unmarshal the input using the Flatpack configuration file
-`INVENTORY-Delimited.pzmap.xml` that configures the structure of the
-files. The result is a `DataSetList` object we store on the SEDA queue.
+It writes:
 
-._Java-only: programmatic FlatpackDataFormat configuration and marshal_
-[source,java]
+[source,text]
 ----
-FlatpackDataFormat df = new FlatpackDataFormat();
-df.setDefinition("PEOPLE-FixedLength.pzmap.xml");
-df.setFixed(true);
-df.setIgnoreFirstRecord(false);
-
-from("seda:people").marshal(df).convertBodyTo(String.class).to("jms:queue:people");
+Line 0: Ann pays 1120.50
+Line 1: Bob, Jr pays 8.00
 ----
 
-In the code above we marshal the data from an Object representation as a
-`List` of rows as `Maps`. The rows as `Map` contains the column name as
-the key, and the corresponding value. This structure can be created
-in Java code from e.g., a processor. We marshal the data according to the
-Flatpack format and convert the result as a `String` object and store it
-on a JMS queue.
+`orders` is a name that you choose, and it must be the same in both routes. The first line of the file has the names of the columns. For another sign between the values, set `delimiter`, such as `flatpack:orders?delimiter=;`.
 
-[summary="flatpack:application-json transformer turns a DataSetRow into a JSON object or a whole DataSet into an array; sets Content-Type; YAML example",summary-hash=e4db4b71]
-=== JSON data type transformer
+[summary="flatpack:fixed:people.pzmap.xml with a PZMAP file that gives the name and length of each column; flatpack:delim with a mapping file",summary-hash=bdf042bb]
+== Columns with a Fixed Length
 
-The `flatpack:application-json` data type transformer converts Flatpack `DataSet` payloads to JSON strings
-using Camel's built-in JSON serializer.
+In such a file, each value has its place in the line. A mapping file says how long each one is:
 
-With `splitRows=true` (the default), each message carries a single-row `DataSet` (`DataSetRow`) that the
-transformer converts to a JSON object. With `splitRows=false`, the whole `DataSet` (or `DataSetList`) is
-converted to a JSON array of objects. A `List` of maps or a `Map` that was already converted by a type
-converter is also serialized. A `String` or `byte[]` body passes through unchanged.
+.people/1.txt
+[source,text]
+----
+ANN       OSLO      0042
+BOB       ROMA      0007
+----
 
-When the transformer converts a body, it sets the `Content-Type` header to `application/json`.
+.people.pzmap.xml
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE PZMAP SYSTEM "flatpack.dtd">
+<PZMAP>
+  <COLUMN name="NAME" length="10"/>
+  <COLUMN name="CITY" length="10"/>
+  <COLUMN name="AGE" length="4"/>
+</PZMAP>
+----
 
 [tabs]
 ====
+Java::
++
+[source,java]
+----
+from("file:people")
+    .to("flatpack:fixed:people.pzmap.xml");
+
+from("flatpack:fixed:people.pzmap.xml")
+    .convertBodyTo(Map.class)
+    .log("${body[NAME]} lives in ${body[CITY]}");
+----
+
+XML::
++
+[source,xml]
+----
+<routes>
+  <route>
+    <from uri="file:people"/>
+    <to uri="flatpack:fixed:people.pzmap.xml"/>
+  </route>
+  <route>
+    <from uri="flatpack:fixed:people.pzmap.xml"/>
+    <convertBodyTo type="java.util.Map"/>
+    <log message="${body[NAME]} lives in ${body[CITY]}"/>
+  </route>
+</routes>
+----
+
 YAML::
 +
 [source,yaml]
 ----
 - route:
     from:
-      uri: flatpack:delim:INVENTORY-Delimited.pzmap.xml
+      uri: file:people
+      steps:
+        - to:
+            uri: flatpack:fixed:people.pzmap.xml
+
+- route:
+    from:
+      uri: flatpack:fixed:people.pzmap.xml
+      steps:
+        - convertBodyTo:
+            type: java.util.Map
+        - log:
+            message: "${body[NAME]} lives in ${body[CITY]}"
+----
+====
+
+The spaces at the end of a value are gone, and every value is a text: the last one is `0042`. Camel finds the mapping file on the classpath, or as `flatpack:fixed:file:/etc/shop/people.pzmap.xml`.
+
+A file with a sign between the values can have a mapping file too: `flatpack:delim:orders.pzmap.xml`. Camel then takes the names from it, and skips the first line of the data. Set `ignoreFirstRecord=false` when the data has no line with names.
+
+[summary="splitRows=true gives a DataSet with one row, a Map after convertBodyTo; splitRows=false gives one message with a List",summary-hash=5d015c19]
+== One Message for the Whole File
+
+With `splitRows=false`, the second route gets only one message. Its body becomes a `List` with a `Map` for each line, and the header `CamelFlatpackCounter` is the number of lines:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("flatpack:orders?splitRows=false")
+    .convertBodyTo(List.class)
+    .log("${header.CamelFlatpackCounter} lines: ${body}");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="flatpack:orders?splitRows=false"/>
+  <convertBodyTo type="java.util.List"/>
+  <log message="${header.CamelFlatpackCounter} lines: ${body}"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: flatpack:orders
       parameters:
         splitRows: false
       steps:
-        - transformDataType:
-            toType: flatpack:application-json
+        - convertBodyTo:
+            type: java.util.List
         - log:
-            message: "JSON result: ${body}"
+            message: "${header.CamelFlatpackCounter} lines: ${body}"
 ----
 ====
+
+[cols="2,3,3",options="header"]
+|===
+| `splitRows` | Body | Convert it to
+
+| `true` (default)
+| A `DataSet` with one line
+| `java.util.Map`
+
+| `false`
+| A `DataSet` with all lines
+| `java.util.List`. A `Map` fails
+|===
+
+When the second route fails for a line, the first route fails too, and the lines after it are not sent.
+
+[summary="transformDataType flatpack:application-json gives an object for a line or an array for the file, and sets Content-Type",summary-hash=c5705ed9]
+== [[_json_data_type_transformer]]Make JSON
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("flatpack:orders")
+    .transformDataType("flatpack:application-json")
+    .to("file:json?fileName=${header.CamelFlatpackCounter}.json");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="flatpack:orders"/>
+  <transformDataType toType="flatpack:application-json"/>
+  <to uri="file:json?fileName=${header.CamelFlatpackCounter}.json"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: flatpack:orders
+      steps:
+        - transformDataType:
+            toType: flatpack:application-json
+        - to:
+            uri: file:json
+            parameters:
+              fileName: "${header.CamelFlatpackCounter}.json"
+----
+====
+
+The first line gives `{"id":"4711","customer":"Ann","total":"1120.50"}`. With `splitRows=false`, the result is one array with all lines. The step also sets the header `Content-Type` to `application/json`. A `Map` or a `List` of maps works too, and text and bytes stay as they are.
+
+[summary="RECORD with id header and trailer and an indicator; the ids must be in lowercase",summary-hash=3007f77b]
+== [[_header_and_trailer_records]]A First and a Last Line with Another Form
+
+Some files begin and end with a special line. Describe them with `RECORD`, and `indicator` is the text by which Flatpack knows the line:
+
+.people.pzmap.xml
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE PZMAP SYSTEM "flatpack.dtd">
+<PZMAP>
+  <RECORD id="header" startPosition="1" endPosition="3" indicator="HBT">
+    <COLUMN name="INDICATOR" length="3"/>
+    <COLUMN name="DATE" length="8"/>
+  </RECORD>
+  <COLUMN name="NAME" length="10"/>
+  <COLUMN name="CITY" length="10"/>
+  <RECORD id="trailer" startPosition="1" endPosition="3" indicator="FBT">
+    <COLUMN name="INDICATOR" length="3"/>
+    <COLUMN name="STATUS" length="7"/>
+  </RECORD>
+</PZMAP>
+----
+
+[source,text]
+----
+HBT20270102
+ANN       OSLO      
+FBTSUCCESS
+----
+
+The route gets a message for each of the three lines, and the first one has the columns `INDICATOR` and `DATE`. The values of `id` must be `header` and `trailer`, in lowercase.
+
+[summary="allowShortLines and ignoreExtraColumns accept a line with another length; otherwise it is a parse error",summary-hash=eab802ef]
+== Lines with a Wrong Length
+
+When one line is too short or too long, the whole file fails with `FlatpackException`, and no line is sent. Set `allowShortLines` to fill up a short line, and `ignoreExtraColumns` to cut a long one.
+
+[summary="unmarshal and marshal with flatpack in one route; the options are on the page of the data format",summary-hash=482dcb16]
+== [[_flatpack_dataformat]][[_options]][[_using_the_data_format]]Read and Write with the Data Format
+
+With the data format, you need no second route, and you can also write a file. This reads the CSV of the first example, and the body is a `List` of maps:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .unmarshal(dataFormat().flatpack().end())
+    .marshal().json()
+    .to("file:json?fileName=${file:name.noext}.json");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <unmarshal>
+    <flatpack/>
+  </unmarshal>
+  <marshal>
+    <json/>
+  </marshal>
+  <to uri="file:json?fileName=${file:name.noext}.json"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - unmarshal:
+            flatpack: {}
+        - marshal:
+            json: {}
+        - to:
+            uri: file:json
+            parameters:
+              fileName: "${file:name.noext}.json"
+----
+====
+
+All its options, and how to write a file, are on the page of the xref:dataformats:flatpack-dataformat.adoc[Flatpack data format].
+
+[summary="flatpack:delim or fixed:resourceUri with options; the tables of component and endpoint options and headers",summary-hash=fb419ac8]
+== URI format
+
+----
+flatpack:[delim|fixed]:resourceUri[?options]
+----
+
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

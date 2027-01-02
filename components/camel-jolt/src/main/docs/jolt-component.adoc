@@ -9,33 +9,320 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The Jolt component allows you to process a JSON messages using a
-https://github.com/jolt-community/jolt-community[JOLT] specification. This can be
-ideal when doing JSON to JSON transformation.
+Change the form of a JSON document with a https://github.com/jolt-community/jolt-community[JOLT] specification. The specification is JSON too: it looks like your input, and says where each value goes.
 
 TIP: Is this the right one? See xref:manual::choosing.adoc#_transforming_a_message[Which one should I use] for transformations.
 
 include::partial$component-facts.adoc[]
 
-[summary="jolt:resourceUri with a classpath spec or a full remote URL such as file://; the tables of options and headers",summary-hash=c3626d9d]
-== URI format
+[summary="file:orders, jolt:order.json with outputType=JsonString, file:out; the input, the specification with shift and default, and the result",summary-hash=abf9a3bc]
+== [[_examples]]Example
 
---------------------------
-jolt:resourceUri[?options]
---------------------------
+The shop sends orders in its own form, and the warehouse wants another one:
 
-include::partial$component-options-links.adoc[]
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .to("jolt:order.json?outputType=JsonString")
+    .to("file:out");
+----
 
-Where `resourceUri` is the classpath-local URI of the specification to
-invoke; or the complete URL of the remote specification
-(e.g.: `\file://folder/myspec.json`).
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="jolt:order.json?outputType=JsonString"/>
+  <to uri="file:out"/>
+</route>
+----
 
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: jolt:order.json
+            parameters:
+              outputType: JsonString
+        - to:
+            uri: file:out
+----
+====
 
-[summary="Which body types the Hydrated and JsonString inputType accept, and the outputType of the transform result",summary-hash=e3b0c442]
-== Usage
+.orders/1.json
+[source,json]
+----
+{"id": 4711, "customer": {"name": "Ann", "city": "Oslo"},
+ "items": [{"name": "Pen", "price": 2.5, "quantity": 2},
+           {"name": "Lamp", "price": 25, "quantity": 1}]}
+----
+
+.order.json, the specification
+[source,json]
+----
+[
+  {"operation": "shift",
+   "spec": {
+     "id": "orderId",
+     "customer": {"name": "customer"},
+     "items": {"*": {"name": "products[]"}}}},
+  {"operation": "default",
+   "spec": {"status": "new"}}
+]
+----
+
+.out/1.json
+[source,json]
+----
+{"orderId":4711,"customer":"Ann","products":["Pen","Lamp"],"status":"new"}
+----
+
+The specification is a list of steps. Here, `shift` moves the values to their new names, and `default` adds what is missing. What `shift` does not name is gone.
+
+[summary="Table of the operations: shift, default, remove, modify-overwrite-beta, cardinality, sort; & and [&1]",summary-hash=375720e2]
+== What You Write in a Specification
+
+[cols="2,2,4",options="header"]
+|===
+| You want | `operation` | `spec`
+
+| Give a value another place
+| `shift`
+| `+{"customer": {"name": "buyer"}}+`
+
+| Keep all the other values
+| `shift`
+| `+{"id": "orderId", "*": "&"}+`
+
+| Make a list of values
+| `shift`
+| `+{"items": {"*": {"name": "products[]"}}}+`
+
+| Make a list of objects
+| `shift`
+| `+{"items": {"*": {"name": "lines[&1].product", "quantity": "lines[&1].count"}}}+`
+
+| Add a value when it is missing
+| `default`
+| `+{"status": "new"}+`
+
+| Take values away
+| `remove`
+| `+{"items": "", "customer": {"city": ""}}+`
+
+| Change or calculate a value
+| `modify-overwrite-beta`
+| `+{"customer": {"city": "=toUpper"}, "count": "=size(@(1,items))"}+`
+
+| Always have a list, also for one value
+| `cardinality`
+| `+{"id": "MANY"}+`
+
+| Only the first value of a list
+| `cardinality`
+| `+{"items": "ONE"}+`
+
+| Sort the names
+| `sort`
+| None
+|===
+
+In `shift`, `+*+` is every name, `+&+` is the name that was found, and `+&1+` is the one above it: the number of the item.
+
+NOTE: JOLT is good at moving values. When you have to calculate or to choose, xref:jslt-component.adoc[JSLT] and xref:jsonata-component.adoc[JSONata] are easier.
+
+[summary="transformDsl Chainr, Shiftr, Defaultr, Removr, Sortr: a specification with only one operation",summary-hash=2e0aec32]
+== Only One Operation
+
+With `transformDsl`, the file has only the `spec` of one operation, without the list around it. `Shiftr`, `Defaultr` and `Removr` are for `shift`, `default` and `remove`, and `Sortr` needs no file. The default is `Chainr`, a list as in the example.
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:in")
+    .to("jolt:move.json?transformDsl=Shiftr&outputType=JsonString")
+    .to("file:out");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:in"/>
+  <to uri="jolt:move.json?transformDsl=Shiftr&amp;outputType=JsonString"/>
+  <to uri="file:out"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:in
+      steps:
+        - to:
+            uri: jolt:move.json
+            parameters:
+              transformDsl: Shiftr
+              outputType: JsonString
+        - to:
+            uri: file:out
+----
+====
+
+[summary="allowTemplateFromHeader=true and the CamelJoltContext header with a Map; ^shop in modify-overwrite-beta",summary-hash=a5a43b6c]
+== Values of the Route in the Specification
+
+The specification sees only the body. To add another value, put a `Map` into the header `CamelJoltContext`, and turn on `allowTemplateFromHeader`:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:in")
+    .setHeader("CamelJoltContext")
+        .groovy("[shop: 'Camel']")
+    .to("jolt:add-shop.json?allowTemplateFromHeader=true"
+        + "&outputType=JsonString")
+    .to("file:out");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:in"/>
+  <setHeader name="CamelJoltContext">
+    <groovy>[shop: 'Camel']</groovy>
+  </setHeader>
+  <to uri="jolt:add-shop.json?allowTemplateFromHeader=true&amp;
+           outputType=JsonString"/>
+  <to uri="file:out"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:in
+      steps:
+        - setHeader:
+            name: CamelJoltContext
+            expression:
+              groovy:
+                expression: "[shop: 'Camel']"
+        - to:
+            uri: jolt:add-shop.json
+            parameters:
+              allowTemplateFromHeader: true
+              outputType: JsonString
+        - to:
+            uri: file:out
+----
+====
+
+.add-shop.json
+[source,json]
+----
+[
+  {"operation": "modify-overwrite-beta",
+   "spec": {"shop": "^shop"}}
+]
+----
+
+The result has `"shop":"Camel"`.
+
+[summary="The specification on the classpath, in a file, or from a URL; contentCache=false reads a changed file again",summary-hash=71c487a1]
+== Where the File Is
+
+[cols="3,4",options="header"]
+|===
+| You write | Camel reads
+
+| `jolt:mappings/order.json`
+| The file `mappings/order.json` on the classpath, such as in `src/main/resources/mappings`
+
+| `jolt:file:/etc/shop/order.json`
+| This file
+
+| `jolt:https://example.com/order.json`
+| This address
+|===
+
+Camel reads the specification once. While you work on it, set `contentCache=false`, and each message reads it again.
+
+[summary="toD with the name of the file from a header; CamelJoltResourceUri header with allowTemplateFromHeader=true",summary-hash=ea02a9ba]
+== Choose the File from the Message
+
+With `toD`, a value of the message can be a part of the file name, such as the type of the order:
+
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("direct:in")
+    .toD("jolt:order-${header.type}.json?outputType=JsonString")
+    .to("file:out");
+----
+
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="direct:in"/>
+  <toD uri="jolt:order-${header.type}.json?outputType=JsonString"/>
+  <to uri="file:out"/>
+</route>
+----
+
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: direct:in
+      steps:
+        - toD:
+            uri: jolt:order-${header.type}.json
+            parameters:
+              outputType: JsonString
+        - to:
+            uri: file:out
+----
+====
+
+The header `CamelJoltResourceUri` does the same when the option `allowTemplateFromHeader` is on. Then the name in the URI is not used.
+
+CAUTION: A user who can choose the file can read other files of your application. So check a header that comes from outside, for example with xref:eips:choice-eip.adoc[Choice], and remove the headers `CamelJolt*` at the start of the route.
 
 [summary="inputType=Hydrated accepts JSON text, bytes, InputStream, File, Jackson JsonNode, Map or List; inputType=JsonString; outputType=JsonString",summary-hash=209b54e9]
-=== Input and output types
+== [[_usage]]Input and output types
 
 With the default `inputType`, `Hydrated`, the body can be:
 
@@ -54,138 +341,14 @@ With `inputType=JsonString`, the body is always parsed as JSON, and a Jackson `J
 
 The output is hydrated JSON (a `Map` or a `List`) by default; set `outputType=JsonString` to get a JSON `String`.
 
-[summary="jolt with inputType and outputType JsonString, a file spec with contentCache, and CamelJoltResourceUri with allowTemplateFromHeader; Java, XML, YAML",summary-hash=998fc9c8]
-== Examples
+[summary="jolt:resourceUri with options; the tables of component and endpoint options and headers",summary-hash=b3d1b468]
+== URI format
 
-For example, you could use something like
-
-The messages of the queue are JSON text, so the examples set `inputType` and `outputType` to `JsonString`: the body is always parsed as JSON, and the result is JSON text. With the default, `Hydrated`, the result is parsed JSON (a Map or a List).
-
-[tabs]
-====
-Java::
-+
-[source,java]
 ----
-from("activemq:My.Queue")
-    .to("jolt:com/acme/MyResponse.json?inputType=JsonString&outputType=JsonString");
+jolt:resourceUri[?options]
 ----
 
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jolt:com/acme/MyResponse.json?inputType=JsonString&amp;outputType=JsonString"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jolt:com/acme/MyResponse.json
-            parameters:
-              inputType: JsonString
-              outputType: JsonString
-----
-====
-
-And a file-based resource:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("activemq:My.Queue")
-    .to("jolt:file://myfolder/MyResponse.json?contentCache=true&inputType=JsonString&outputType=JsonString")
-    .to("activemq:Another.Queue");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jolt:file://myfolder/MyResponse.json?contentCache=true&amp;inputType=JsonString&amp;outputType=JsonString"/>
-  <to uri="activemq:Another.Queue"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jolt:file://myfolder/MyResponse.json
-            parameters:
-              contentCache: true
-              inputType: JsonString
-              outputType: JsonString
-        - to:
-            uri: activemq:Another.Queue
-----
-====
-
-You can also specify what specification the component should use
-dynamically via a header, so, for example:
-
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("direct:in")
-    .setHeader("CamelJoltResourceUri").constant("path/to/my/spec.json")
-    .to("jolt:dummy?allowTemplateFromHeader=true");
-----
-
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="direct:in"/>
-  <setHeader name="CamelJoltResourceUri">
-    <constant>path/to/my/spec.json</constant>
-  </setHeader>
-  <to uri="jolt:dummy?allowTemplateFromHeader=true"/>
-</route>
-----
-
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: direct:in
-      steps:
-        - setHeader:
-            name: CamelJoltResourceUri
-            expression:
-              constant:
-                expression: path/to/my/spec.json
-        - to:
-            uri: jolt:dummy
-            parameters:
-              allowTemplateFromHeader: true
-----
-====
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]

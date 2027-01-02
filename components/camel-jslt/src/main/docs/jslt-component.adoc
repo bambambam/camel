@@ -9,137 +9,203 @@
 :component-header: Only producer is supported
 :category: transformation
 
-The JSLT component allows you to process JSON messages using an
-https://github.com/schibsted/jslt[JSLT] expression. This can be
-ideal when doing JSON to JSON transformation or querying data.
+Change the form of a JSON document, or take values out of it, with https://github.com/schibsted/jslt[JSLT]. The expression looks like the JSON that you want, with a path at the place of each value.
 
 TIP: Is this the right one? See xref:manual::choosing.adoc#_transforming_a_message[Which one should I use] for transformations.
 
 include::partial$component-facts.adoc[]
 
-[summary="jslt:resourceUri URI: a classpath JSLT expression or a remote URL such as file://; tables of options and headers",summary-hash=7296d8e6]
-== URI format
+[summary="file:orders, jslt:order.jslt with prettyPrint=true, file:out; the input, the expression with for and sum, and the result",summary-hash=15af5746]
+== [[_examples]]Example
 
---------------------------
-jslt:resourceUri[?options]
---------------------------
+The shop sends orders in its own form, and the warehouse wants another one:
 
-include::partial$component-options-links.adoc[]
+[tabs]
+====
+Java::
++
+[source,java]
+----
+from("file:orders")
+    .to("jslt:order.jslt?prettyPrint=true")
+    .to("file:out");
+----
 
-Where *resourceUri* is the classpath-local URI of the JSLT expression to
-apply; or the complete URL of the remote JSLT expression
-(e.g.: `\file://folder/myfile.json`).
+XML::
++
+[source,xml]
+----
+<route>
+  <from uri="file:orders"/>
+  <to uri="jslt:order.jslt?prettyPrint=true"/>
+  <to uri="file:out"/>
+</route>
+----
 
+YAML::
++
+[source,yaml]
+----
+- route:
+    from:
+      uri: file:orders
+      steps:
+        - to:
+            uri: jslt:order.jslt
+            parameters:
+              prettyPrint: true
+        - to:
+            uri: file:out
+----
+====
 
-[summary="Passing exchange headers, variables and properties to the JSLT expression",summary-hash=e3b0c442]
-== Usage
-
-[summary="headers, variables and exchange.properties (allowContextMapAll) as JSLT variables; values Jackson cannot convert are denied; dollar-sign access",summary-hash=d080f2f9]
-=== Passing values to JSLT
-
-Camel can supply exchange information as variables when applying a JSLT expression on the body. The available variables from the *Exchange* are:
-
-[width="100%",cols="2,5",options="header"]
-|===
-| name | value
-| headers | The headers of the In message as a json object
-| variables |The variables
-| exchange.properties | The *Exchange* properties as a json object. `exchange` is the name of the variable and `properties` is the path to the exchange properties. Available if `allowContextMapAll` option is true.
-|===
-
-All the values that cannot be converted to json with Jackson are denied and will not be available in the jslt expression.
-
-For example, the header named `type` and the exchange property `instance` can be accessed like
-
+.orders/1.json
 [source,json]
---------------------------------------
+----
+{"id": 4711, "customer": {"name": "Ann", "city": "Oslo"},
+ "items": [{"name": "Pen", "price": 2.5, "quantity": 2},
+           {"name": "Lamp", "price": 25, "quantity": 1}]}
+----
+
+.order.jslt
+[source,text]
+----
+{
+  "orderId": .id,
+  "customer": .customer.name,
+  "products": [for (.items) .name],
+  "total": sum([for (.items) .price * .quantity])
+}
+----
+
+.out/1.json
+[source,json]
+----
+{
+  "orderId" : 4711,
+  "customer" : "Ann",
+  "products" : [ "Pen", "Lamp" ],
+  "total" : 30.0
+}
+----
+
+The body must be text, bytes, a stream or a file, and the result is text. A `Map` or an object of your own class fails with `ValidationException`. Put a `marshal` with JSON before it.
+
+[summary="Table of JSLT syntax: paths, for, if, fallback, headers, variables, the rest of the object",summary-hash=ebdfe99a]
+== What You Write in an Expression
+
+[cols="2,4",options="header"]
+|===
+| You want | You write
+
+| A value
+| `+.customer.name+`
+
+| A list of values
+| `+[for (.items) .name]+`
+
+| Only some of them
+| `+[for (.items) .name if (.price > 10)]+`
+
+| A list of objects
+| `+[for (.items) {"product": .name, "sum": .price * .quantity}]+`
+
+| A sum
+| `+sum([for (.items) .price * .quantity])+`
+
+| If and else
+| `+if (.customer.city == "Oslo") "home" else "away"+`
+
+| Another value when it is missing
+| `+fallback(.note, "none")+`
+
+| Two texts as one
+| `+.customer.name + ", " + .customer.city+`
+
+| A list as one text
+| `+join([for (.items) .name], ", ")+`
+
+| All other values, without `items`
+| `+{"status": "new", * - items : .}+`
+
+| A header
+| `+$headers.country+`
+
+| A header with a special sign
+| `+$headers."X-Id"+`
+
+| A variable
+| `+$variables.shop+`
+|===
+
+A name whose value is missing is not in the result, and there is no error. For more, see the https://github.com/schibsted/jslt/blob/master/tutorial.md[tutorial] and the https://github.com/schibsted/jslt/blob/master/functions.md[functions] of JSLT.
+
+[summary="$headers, $variables and, with allowContextMapAll=true, $exchange.properties; values that Jackson cannot convert are missing",summary-hash=bbbe07bd]
+== [[_usage]][[_passing_values_to_jslt]]Headers, Variables and Properties
+
+[cols="2,5",options="header"]
+|===
+| Name | What it is
+
+| `$headers`
+| The headers of the message
+
+| `$variables`
+| The variables
+
+| `$exchange.properties`
+| The exchange properties, only with `allowContextMapAll=true`
+|===
+
+Values that cannot become JSON are not there. For example, with `jslt:report.jslt?allowContextMapAll=true`:
+
+.report.jslt
+[source,text]
+----
 {
   "type": $headers.type,
   "instance": $exchange.properties.instance
 }
---------------------------------------
+----
 
-[summary="Classpath and file resources, contentCache; CamelJsltResourceUri and CamelJsltString with allowTemplateFromHeader; allowContextMapAll; Java, XML, YAML",summary-hash=b205b4f8]
-== Examples
+[summary="JsltComponent.setFunctions with FunctionUtils.wrapStaticMethod: power from java.lang.Math",summary-hash=fa700f89]
+== Your Own Functions
 
-For example, you could use something like:
+A static Java method can be a function of JSLT. Set it on the component, before the routes start:
 
-[tabs]
-====
-Java::
-+
+._Java-only: a static method as a JSLT function_
 [source,java]
 ----
-from("activemq:My.Queue")
-    .to("jslt:com/acme/MyResponse.json");
+getContext().getComponent("jslt", JsltComponent.class)
+    .setFunctions(List.of(
+        FunctionUtils.wrapStaticMethod("power", "java.lang.Math", "pow")));
 ----
 
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jslt:com/acme/MyResponse.json"/>
-</route>
-----
+Then `power(.price, 2)` works in all expressions. `FunctionUtils` is in the package `com.schibsted.spt.data.jslt`.
 
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jslt:com/acme/MyResponse.json
-----
-====
+[summary="The expression on the classpath, in a file, or from a URL; contentCache=false reads a changed file again",summary-hash=06e2d406]
+== Where the File Is
 
-And a file-based resource:
+[cols="3,4",options="header"]
+|===
+| You write | Camel reads
 
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("activemq:My.Queue")
-    .to("jslt:file://myfolder/MyResponse.json?contentCache=true")
-    .to("activemq:Another.Queue");
-----
+| `jslt:mappings/order.jslt`
+| The file `mappings/order.jslt` on the classpath, such as in `src/main/resources/mappings`
 
-XML::
-+
-[source,xml]
-----
-<route>
-  <from uri="activemq:My.Queue"/>
-  <to uri="jslt:file://myfolder/MyResponse.json?contentCache=true"/>
-  <to uri="activemq:Another.Queue"/>
-</route>
-----
+| `jslt:file:/etc/shop/order.jslt`
+| This file
 
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: activemq:My.Queue
-      steps:
-        - to:
-            uri: jslt:file://myfolder/MyResponse.json
-            parameters:
-              contentCache: true
-        - to:
-            uri: activemq:Another.Queue
-----
-====
+| `jslt:https://example.com/order.jslt`
+| This address
+|===
 
-You can also specify which JSLT expression the component should use
-dynamically via a header, so, for example:
+Camel reads the expression once. While you work on it, set `contentCache=false`, and each message reads it again.
+
+[summary="toD with the name of the file from a header; CamelJsltResourceUri header with allowTemplateFromHeader=true",summary-hash=d56cd13d]
+== Choose the File from the Message
+
+With `toD`, a value of the message can be a part of the file name, such as the type of the order:
 
 [tabs]
 ====
@@ -148,8 +214,8 @@ Java::
 [source,java]
 ----
 from("direct:in")
-    .setHeader("CamelJsltResourceUri").constant("path/to/my/spec.json")
-    .to("jslt:dummy?allowTemplateFromHeader=true");
+    .toD("jslt:order-${header.type}.jslt")
+    .to("file:out");
 ----
 
 XML::
@@ -158,10 +224,8 @@ XML::
 ----
 <route>
   <from uri="direct:in"/>
-  <setHeader name="CamelJsltResourceUri">
-    <constant>path/to/my/spec.json</constant>
-  </setHeader>
-  <to uri="jslt:dummy?allowTemplateFromHeader=true"/>
+  <toD uri="jslt:order-${header.type}.jslt"/>
+  <to uri="file:out"/>
 </route>
 ----
 
@@ -173,19 +237,16 @@ YAML::
     from:
       uri: direct:in
       steps:
-        - setHeader:
-            name: CamelJsltResourceUri
-            expression:
-              constant:
-                expression: path/to/my/spec.json
+        - toD:
+            uri: jslt:order-${header.type}.jslt
         - to:
-            uri: jslt:dummy
-            parameters:
-              allowTemplateFromHeader: true
+            uri: file:out
 ----
 ====
 
-Or send whole jslt expression via header: (suitable for querying)
+The header `CamelJsltResourceUri` does the same when the option `allowTemplateFromHeader` is on. Then the name in the URI is not used.
+
+The expression itself can also come from a header. This is good for taking one value out of a message:
 
 [tabs]
 ====
@@ -194,8 +255,9 @@ Java::
 [source,java]
 ----
 from("direct:in")
-    .setHeader("CamelJsltString").constant(".published")
-    .to("jslt:dummy?allowTemplateFromHeader=true");
+    .setHeader("CamelJsltString", constant(".customer.name"))
+    .to("jslt:dummy?allowTemplateFromHeader=true")
+    .log("${body}");
 ----
 
 XML::
@@ -205,9 +267,10 @@ XML::
 <route>
   <from uri="direct:in"/>
   <setHeader name="CamelJsltString">
-    <constant>.published</constant>
+    <constant>.customer.name</constant>
   </setHeader>
   <to uri="jslt:dummy?allowTemplateFromHeader=true"/>
+  <log message="${body}"/>
 </route>
 ----
 
@@ -223,50 +286,28 @@ YAML::
             name: CamelJsltString
             expression:
               constant:
-                expression: ".published"
+                expression: ".customer.name"
         - to:
             uri: jslt:dummy
             parameters:
               allowTemplateFromHeader: true
+        - log:
+            message: "${body}"
 ----
 ====
 
-Passing exchange properties to the jslt expression can be done like this
+It writes `"Ann"`, with the quotes, as the result is JSON.
 
-[tabs]
-====
-Java::
-+
-[source,java]
-----
-from("direct:in")
-    .to("jslt:com/acme/MyResponse.json?allowContextMapAll=true");
-----
+CAUTION: A user who can choose the file can read other files of your application. So check a header that comes from outside, for example with xref:eips:choice-eip.adoc[Choice], and remove the headers `CamelJslt*` at the start of the route.
 
-XML::
-+
-[source,xml]
+[summary="jslt:resourceUri with options; the tables of component and endpoint options and headers",summary-hash=69d423b0]
+== URI format
+
 ----
-<route>
-  <from uri="direct:in"/>
-  <to uri="jslt:com/acme/MyResponse.json?allowContextMapAll=true"/>
-</route>
+jslt:resourceUri[?options]
 ----
 
-YAML::
-+
-[source,yaml]
-----
-- route:
-    from:
-      uri: direct:in
-      steps:
-        - to:
-            uri: jslt:com/acme/MyResponse.json
-            parameters:
-              allowContextMapAll: true
-----
-====
+include::partial$component-options-links.adoc[]
 
 // component options: START
 include::partial$component-configure-options.adoc[]
