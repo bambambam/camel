@@ -46,8 +46,8 @@ public final class AWS2S3Utils {
      * <p>
      * Only the configured {@code bucketName} may be a dynamic Simple expression; a bucket name supplied through the
      * {@code CamelAwsS3OverrideBucketName} header is used literally and is never evaluated. A missing, empty, or blank
-     * bucket name, or a configured {@code bucketName} whose Simple expression resolves to {@code null} or empty, fails
-     * fast here.
+     * bucket name, or a configured {@code bucketName} whose Simple expression resolves to {@code null}, empty, or
+     * blank, fails fast here.
      *
      * @param  exchange                 The exchange to read the bucket name from
      * @param  configuration            The AWS2 S3 configuration
@@ -72,7 +72,7 @@ public final class AWS2S3Utils {
         if (ObjectHelper.isEmpty(bucketName)) {
             String operation = determineOperationName(exchange, configuration);
             if (evaluatedSimple) {
-                String resolved = bucketName == null ? "null" : "an empty string";
+                String resolved = bucketName == null ? "null" : bucketName.isEmpty() ? "an empty string" : "a blank string";
                 throw new IllegalArgumentException(
                         "AWS S3 Bucket name for operation '" + operation + "' is not set: the bucketName expression '"
                                                    + configuredBucket + "' evaluated to " + resolved + ". Set the "
@@ -167,8 +167,8 @@ public final class AWS2S3Utils {
      * <p>
      * Only the configured {@code keyName} may be a dynamic Simple expression; a key supplied through the
      * {@code CamelAwsS3Key} header is used literally and is never evaluated. A missing, empty, or blank key, or a
-     * configured {@code keyName} whose Simple expression resolves to {@code null} or empty, fails fast here instead of
-     * passing an invalid key to the AWS SDK.
+     * configured {@code keyName} whose Simple expression resolves to {@code null}, empty, or blank, fails fast here
+     * instead of passing an invalid key to the AWS SDK.
      *
      * @param  exchange                 The exchange to read the key from
      * @param  configuration            The AWS2 S3 configuration
@@ -193,7 +193,7 @@ public final class AWS2S3Utils {
         if (ObjectHelper.isEmpty(key)) {
             String operation = determineOperationName(exchange, configuration);
             if (evaluatedSimple) {
-                String resolved = key == null ? "null" : "an empty string";
+                String resolved = key == null ? "null" : key.isEmpty() ? "an empty string" : "a blank string";
                 throw new IllegalArgumentException(
                         "AWS S3 Key for operation '" + operation + "' is not set: the keyName expression '"
                                                    + configuredKey + "' evaluated to " + resolved + ". Set the "

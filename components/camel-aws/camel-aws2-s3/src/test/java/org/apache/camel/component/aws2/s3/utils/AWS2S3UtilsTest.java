@@ -224,6 +224,22 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
                 .hasMessageContaining("keyName");
     }
 
+    @Test
+    void keyFromConfigurationResolvingToBlankThrows() {
+        Exchange exchange = createExchangeWithBody("body");
+        exchange.getIn().setHeader("blank", "   ");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+        config.setKeyName("${header.blank}");
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining("${header.blank}")
+                .hasMessageContaining("a blank string")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+    }
+
     // ---- determineBucketName ----
 
     @Test
@@ -329,6 +345,22 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
                 .hasMessageContaining("putObject")
                 .hasMessageContaining("${header.empty}")
                 .hasMessageContaining("empty")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
+    }
+
+    @Test
+    void bucketFromConfigurationResolvingToBlankThrows() {
+        Exchange exchange = createExchangeWithBody("body");
+        exchange.getIn().setHeader("blank", "   ");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+        config.setBucketName("${header.blank}");
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining("${header.blank}")
+                .hasMessageContaining("a blank string")
                 .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
                 .hasMessageContaining("endpoint URI");
     }

@@ -2895,6 +2895,19 @@ These objects are skipped during listing before `GetObject` or `HeadObject` is c
 request, are not added to the in-progress repository, and are not counted in `CamelBatchSize`. Objects whose
 `Content-Type` starts with `application/x-directory` are still skipped after `GetObject` or `HeadObject`.
 
+=== camel-aws2-s3 - missing or blank key and bucket errors
+
+[.upgrade-impact-behavior]#Behavior change#
+
+An empty or blank `keyName` or `bucketName` option, or a Simple expression in one of them that evaluates to an empty or
+blank string, now fails the exchange with an `IllegalArgumentException` before any request is sent to S3. Before, the
+value passed the null check and was sent to the AWS SDK, where S3 rejected it with an `S3Exception` (or accepted a
+whitespace-only key). A route that handled that exception type for this case must now handle the
+`IllegalArgumentException` instead.
+
+The `IllegalArgumentException` messages for a missing key or bucket now also name the operation, the `CamelAwsS3Key` or
+`CamelAwsS3OverrideBucketName` header, and the `keyName` option or endpoint URI bucket name.
+
 === camel-aws2-s3 - removePrefixOnMove, useAwsKMS without awsKMSKeyId, headObject with SSE-C
 
 [.upgrade-impact-breaking]#Breaking#
