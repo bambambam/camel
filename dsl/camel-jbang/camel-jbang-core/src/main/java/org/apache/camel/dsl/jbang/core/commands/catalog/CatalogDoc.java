@@ -880,7 +880,7 @@ public class CatalogDoc extends CamelCommand {
         if (lm.getFunctions().isEmpty()) {
             return;
         }
-        JsonObject doc = CatalogDocs.catalogDoc(catalog, lm.getName(), null, "language", filter, "all", false, false, null);
+        JsonObject doc = CatalogDocs.languageFunctions(catalog, lm, filter);
         int operators = lm.getOperators().size();
         if (filter == null) {
             printer().printf("The %s language has %s functions and %s operators. Find them with --filter by name, group or"

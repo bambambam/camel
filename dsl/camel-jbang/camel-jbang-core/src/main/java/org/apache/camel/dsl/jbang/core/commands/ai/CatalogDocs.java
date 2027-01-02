@@ -571,8 +571,7 @@ public final class CatalogDocs {
                 // the start of the page unless the whole of it, or one of its sub-pages, was asked for
                 String excerpt = docPageOnly || includeDoc
                         ? null : docExcerpt(catalog.asciiDoc(name + "-language"), DOC_EXCERPT_BUDGET_PROSE);
-                // simple includes the file: functions, which are in the catalog entry of the file language
-                LanguageModel included = "simple".equals(lm.getName()) ? catalog.languageModel("file") : null;
+                LanguageModel included = includedLanguage(catalog, lm);
                 JsonObject answer = languageDoc(lm, lowerFilter, scope, doc, languageDocPages(catalog, name), docPageOnly,
                         excerpt, included);
                 if (sectionTitle != null) {
@@ -3550,6 +3549,24 @@ public final class CatalogDocs {
             result.put("documentationHint", "the start of the documentation page; includeDoc=true for all of it");
         }
         return result;
+    }
+
+    /**
+     * The functions and operators of a language, found as {@link #catalogDoc} finds them, but all the matches: that
+     * answer is cut at {@link #MAX_ANSWER_LENGTH} characters for a model, and a terminal has no such limit
+     * (CAMEL-29193).
+     */
+    public static JsonObject languageFunctions(CamelCatalog catalog, LanguageModel model, String optionsFilter) {
+        String filter = filterTerms(optionsFilter);
+        JsonObject answer = new JsonObject();
+        addLanguageFunctions(answer, model, filter != null ? filter.toLowerCase(Locale.ROOT) : null,
+                includedLanguage(catalog, model));
+        return answer;
+    }
+
+    /** Simple includes the file: functions, which are in the catalog entry of the file language. */
+    private static LanguageModel includedLanguage(CamelCatalog catalog, LanguageModel model) {
+        return "simple".equals(model.getName()) ? catalog.languageModel("file") : null;
     }
 
     /**

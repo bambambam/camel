@@ -422,6 +422,25 @@ class CatalogDocTest extends CamelCommandBaseTestSupport {
     }
 
     @Test
+    public void shouldListAllTheSimpleFunctionsOfABroadFilter() throws Exception {
+        // the answer of the MCP tool is cut at a length, which left out the last functions of the group
+        var functions = new DefaultCamelCatalog().languageModel("simple").getFunctions();
+        var names = functions.stream().filter(f -> "string".equals(f.getGroup())).map(f -> f.getName()).toList();
+        Assertions.assertTrue(names.contains("uppercase(exp)"), names.toString());
+
+        CatalogDoc command = createCommand("simple", false);
+        command.filter = "string";
+        Assertions.assertEquals(0, command.doCall());
+        String output = printer.getOutput();
+        Assertions.assertTrue(output.contains(
+                "(total: " + functions.size() + " match-filter: " + names.size() + ") functions, which are listed below."),
+                output);
+        for (String name : names) {
+            Assertions.assertTrue(output.lines().anyMatch(l -> l.startsWith(name)), name + " is not in: " + output);
+        }
+    }
+
+    @Test
     public void shouldFilterTheOptions() throws Exception {
         CatalogDoc command = createCommand("timer", false);
         command.filter = "delay";
