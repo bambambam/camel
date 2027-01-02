@@ -23,6 +23,7 @@ import java.io.InputStream;
 import org.apache.camel.Exchange;
 import org.apache.camel.component.aws2.s3.AWS2S3Configuration;
 import org.apache.camel.component.aws2.s3.AWS2S3Constants;
+import org.apache.camel.component.aws2.s3.AWS2S3Operations;
 import org.apache.camel.spi.Language;
 import org.apache.camel.support.PayloadHelper;
 import org.apache.camel.util.ObjectHelper;
@@ -44,27 +45,44 @@ public final class AWS2S3Utils {
      * configuration.
      * <p>
      * Only the configured {@code bucketName} may be a dynamic Simple expression; a bucket name supplied through the
-     * {@code CamelAwsS3OverrideBucketName} header is used literally and is never evaluated. A configured
-     * {@code bucketName} whose Simple expression resolves to {@code null} fails fast here.
+     * {@code CamelAwsS3OverrideBucketName} header is used literally and is never evaluated. A missing, empty, or blank
+     * bucket name, or a configured {@code bucketName} whose Simple expression resolves to {@code null} or empty, fails
+     * fast here.
      *
      * @param  exchange                 The exchange to read the bucket name from
      * @param  configuration            The AWS2 S3 configuration
      * @return                          The bucket name.
-     * @throws IllegalArgumentException if the bucket name is not set or resolves to {@code null}.
+     * @throws IllegalArgumentException if the bucket name is not set, is blank, or resolves to {@code null} or blank.
      */
     public static String determineBucketName(final Exchange exchange, AWS2S3Configuration configuration) {
         String bucketName = exchange.getIn().getHeader(AWS2S3Constants.OVERRIDE_BUCKET_NAME, String.class);
+        String configuredBucket = null;
+        boolean evaluatedSimple = false;
         if (ObjectHelper.isEmpty(bucketName)) {
             // only the configured bucket name (supplied by the route) may be a dynamic simple expression;
             // a bucket name provided through the header is used literally and never evaluated
-            bucketName = configuration.getBucketName();
+            configuredBucket = configuration.getBucketName();
+            bucketName = configuredBucket;
             if (bucketName != null && hasSimpleFunction(bucketName)) {
+                evaluatedSimple = true;
                 Language simple = exchange.getContext().resolveLanguage("simple");
                 bucketName = simple.createExpression(bucketName).evaluate(exchange, String.class);
             }
         }
-        if (bucketName == null) {
-            throw new IllegalArgumentException("AWS S3 Bucket name is not set, or resolved to null.");
+        if (ObjectHelper.isEmpty(bucketName)) {
+            String operation = determineOperationName(exchange, configuration);
+            if (evaluatedSimple) {
+                String resolved = bucketName == null ? "null" : "an empty string";
+                throw new IllegalArgumentException(
+                        "AWS S3 Bucket name for operation '" + operation + "' is not set: the bucketName expression '"
+                                                   + configuredBucket + "' evaluated to " + resolved + ". Set the "
+                                                   + AWS2S3Constants.OVERRIDE_BUCKET_NAME
+                                                   + " header or the bucket name in the endpoint URI.");
+            }
+            throw new IllegalArgumentException(
+                    "AWS S3 Bucket name is required for operation '" + operation + "'. Set the "
+                                               + AWS2S3Constants.OVERRIDE_BUCKET_NAME
+                                               + " header or the bucket name in the endpoint URI.");
         }
         return bucketName;
     }
@@ -148,29 +166,52 @@ public final class AWS2S3Utils {
      * configuration.
      * <p>
      * Only the configured {@code keyName} may be a dynamic Simple expression; a key supplied through the
-     * {@code CamelAwsS3Key} header is used literally and is never evaluated. A configured {@code keyName} whose Simple
-     * expression resolves to {@code null} fails fast here instead of passing a null key to the AWS SDK.
+     * {@code CamelAwsS3Key} header is used literally and is never evaluated. A missing, empty, or blank key, or a
+     * configured {@code keyName} whose Simple expression resolves to {@code null} or empty, fails fast here instead of
+     * passing an invalid key to the AWS SDK.
      *
      * @param  exchange                 The exchange to read the key from
      * @param  configuration            The AWS2 S3 configuration
      * @return                          The object key.
-     * @throws IllegalArgumentException if the key is not set or resolves to {@code null}.
+     * @throws IllegalArgumentException if the key is not set, is blank, or resolves to {@code null} or blank.
      */
     public static String determineKey(final Exchange exchange, AWS2S3Configuration configuration) {
         String key = exchange.getIn().getHeader(AWS2S3Constants.KEY, String.class);
+        String configuredKey = null;
+        boolean evaluatedSimple = false;
         if (ObjectHelper.isEmpty(key)) {
             // only the configured key (supplied by the route) may be a dynamic simple expression;
             // a key provided through the header is used literally and never evaluated
-            key = configuration.getKeyName();
+            configuredKey = configuration.getKeyName();
+            key = configuredKey;
             if (key != null && hasSimpleFunction(key)) {
+                evaluatedSimple = true;
                 Language simple = exchange.getContext().resolveLanguage("simple");
                 key = simple.createExpression(key).evaluate(exchange, String.class);
             }
         }
-        if (key == null) {
-            throw new IllegalArgumentException("AWS S3 Key is not set, or resolved to null.");
+        if (ObjectHelper.isEmpty(key)) {
+            String operation = determineOperationName(exchange, configuration);
+            if (evaluatedSimple) {
+                String resolved = key == null ? "null" : "an empty string";
+                throw new IllegalArgumentException(
+                        "AWS S3 Key for operation '" + operation + "' is not set: the keyName expression '"
+                                                   + configuredKey + "' evaluated to " + resolved + ". Set the "
+                                                   + AWS2S3Constants.KEY + " header or the keyName option.");
+            }
+            throw new IllegalArgumentException(
+                    "AWS S3 Key is required for operation '" + operation + "'. Set the "
+                                               + AWS2S3Constants.KEY + " header or the keyName option.");
         }
         return key;
+    }
+
+    private static String determineOperationName(final Exchange exchange, AWS2S3Configuration configuration) {
+        AWS2S3Operations operation = exchange.getIn().getHeader(AWS2S3Constants.S3_OPERATION, AWS2S3Operations.class);
+        if (operation == null && configuration != null) {
+            operation = configuration.getOperation();
+        }
+        return operation != null ? operation.name() : "putObject";
     }
 
     public static String evaluateDestinationBucketPrefix(final Exchange exchange, AWS2S3Configuration configuration) {

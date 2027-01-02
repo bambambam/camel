@@ -21,6 +21,7 @@ import java.time.Instant;
 import org.apache.camel.Exchange;
 import org.apache.camel.component.aws2.s3.AWS2S3Configuration;
 import org.apache.camel.component.aws2.s3.AWS2S3Constants;
+import org.apache.camel.component.aws2.s3.AWS2S3Operations;
 import org.apache.camel.test.junit6.CamelTestSupport;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
@@ -28,8 +29,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.RequestPayer;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class AWS2S3UtilsTest extends CamelTestSupport {
 
@@ -130,7 +131,65 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
         Exchange exchange = createExchangeWithBody("body");
         AWS2S3Configuration config = new AWS2S3Configuration();
 
-        assertThrows(IllegalArgumentException.class, () -> AWS2S3Utils.determineKey(exchange, config));
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+    }
+
+    @Test
+    void keyMissingNamesConfiguredOperation() {
+        Exchange exchange = createExchangeWithBody("body");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+        config.setOperation(AWS2S3Operations.getObject);
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("getObject")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+    }
+
+    @Test
+    void keyMissingNamesHeaderOperation() {
+        Exchange exchange = createExchangeWithBody("body");
+        exchange.getIn().setHeader(AWS2S3Constants.S3_OPERATION, AWS2S3Operations.deleteObject);
+        AWS2S3Configuration config = new AWS2S3Configuration();
+        config.setOperation(AWS2S3Operations.getObject);
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("deleteObject")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+
+        exchange.getIn().setHeader(AWS2S3Constants.S3_OPERATION, "headObject");
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("headObject")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+    }
+
+    @Test
+    void keyEmptyInConfigurationThrows() {
+        Exchange exchange = createExchangeWithBody("body");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+
+        config.setKeyName("");
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+
+        config.setKeyName("   ");
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
     }
 
     @Test
@@ -140,7 +199,29 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
         AWS2S3Configuration config = new AWS2S3Configuration();
         config.setKeyName("${header.missing}");
 
-        assertThrows(IllegalArgumentException.class, () -> AWS2S3Utils.determineKey(exchange, config));
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining("${header.missing}")
+                .hasMessageContaining("null")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
+    }
+
+    @Test
+    void keyFromConfigurationResolvingToEmptyThrows() {
+        Exchange exchange = createExchangeWithBody("body");
+        exchange.getIn().setHeader("empty", "");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+        config.setKeyName("${header.empty}");
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineKey(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining("${header.empty}")
+                .hasMessageContaining("empty")
+                .hasMessageContaining(AWS2S3Constants.KEY)
+                .hasMessageContaining("keyName");
     }
 
     // ---- determineBucketName ----
@@ -180,7 +261,44 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
         Exchange exchange = createExchangeWithBody("body");
         AWS2S3Configuration config = new AWS2S3Configuration();
 
-        assertThrows(IllegalArgumentException.class, () -> AWS2S3Utils.determineBucketName(exchange, config));
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
+    }
+
+    @Test
+    void bucketMissingNamesHeaderOperation() {
+        Exchange exchange = createExchangeWithBody("body");
+        exchange.getIn().setHeader(AWS2S3Constants.S3_OPERATION, AWS2S3Operations.listObjects);
+        AWS2S3Configuration config = new AWS2S3Configuration();
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("listObjects")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
+    }
+
+    @Test
+    void bucketEmptyInConfigurationThrows() {
+        Exchange exchange = createExchangeWithBody("body");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+
+        config.setBucketName("");
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
+
+        config.setBucketName("   ");
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
     }
 
     @Test
@@ -190,7 +308,29 @@ public class AWS2S3UtilsTest extends CamelTestSupport {
         AWS2S3Configuration config = new AWS2S3Configuration();
         config.setBucketName("${header.missing}");
 
-        assertThrows(IllegalArgumentException.class, () -> AWS2S3Utils.determineBucketName(exchange, config));
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining("${header.missing}")
+                .hasMessageContaining("null")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
+    }
+
+    @Test
+    void bucketFromConfigurationResolvingToEmptyThrows() {
+        Exchange exchange = createExchangeWithBody("body");
+        exchange.getIn().setHeader("empty", "");
+        AWS2S3Configuration config = new AWS2S3Configuration();
+        config.setBucketName("${header.empty}");
+
+        assertThatThrownBy(() -> AWS2S3Utils.determineBucketName(exchange, config))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("putObject")
+                .hasMessageContaining("${header.empty}")
+                .hasMessageContaining("empty")
+                .hasMessageContaining(AWS2S3Constants.OVERRIDE_BUCKET_NAME)
+                .hasMessageContaining("endpoint URI");
     }
 
     // ---- toHeadObjectRequest ----
