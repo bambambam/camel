@@ -151,6 +151,78 @@ public class AWS2QueryRuleIT extends Aws2DDBBase {
     }
 
     @Test
+    public void queryItemsWithKeyConditionExpression() {
+
+        putItem(retrieveValue, "uno");
+        putItem(retrieveValue, "dos");
+        putItem(retrieveValue, "tres");
+        putItem(notRetrieveValue, "dos");
+
+        Exchange exchange = template.send("direct:start", e -> {
+            e.getIn().setHeader(Ddb2Constants.OPERATION, Ddb2Operations.Query);
+            e.getIn().setHeader(Ddb2Constants.CONSISTENT_READ, true);
+            e.getIn().setHeader(Ddb2Constants.KEY_CONDITION_EXPRESSION, "#k = :k AND #s < :s");
+            e.getIn().setHeader(Ddb2Constants.PROJECT_EXPRESSION, "#s");
+            e.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION_ATTRIBUTE_NAMES,
+                    Map.of("#k", attributeName, "#s", secondaryAttributeName));
+            e.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION_ATTRIBUTE_VALUES,
+                    Map.of(":k", AttributeValue.fromS(retrieveValue), ":s", AttributeValue.fromS("uno")));
+        });
+
+        assertNull(exchange.getException());
+        // in the order of the sort key
+        assertEquals(List.of(
+                Map.of(secondaryAttributeName, AttributeValue.fromS("dos")),
+                Map.of(secondaryAttributeName, AttributeValue.fromS("tres"))),
+                exchange.getIn().getHeader(Ddb2Constants.ITEMS));
+    }
+
+    @Test
+    public void queryItemsWithKeyConditionExpressionAndFilterExpression() {
+
+        putItem(retrieveValue, "uno", "5");
+        putItem(retrieveValue, "dos", "15");
+        putItem(notRetrieveValue, "tres", "25");
+
+        Exchange exchange = template.send("direct:start", e -> {
+            e.getIn().setHeader(Ddb2Constants.OPERATION, Ddb2Operations.Query);
+            e.getIn().setHeader(Ddb2Constants.CONSISTENT_READ, true);
+            e.getIn().setHeader(Ddb2Constants.KEY_CONDITION_EXPRESSION, "clave = :k");
+            e.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION, "amount > :min");
+            e.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION_ATTRIBUTE_VALUES,
+                    Map.of(":k", AttributeValue.fromS(retrieveValue), ":min", AttributeValue.fromN("10")));
+        });
+
+        assertNull(exchange.getException());
+        List<Map<String, AttributeValue>> items = exchange.getIn().getHeader(Ddb2Constants.ITEMS, List.class);
+        assertEquals(1, items.size());
+        assertEquals("dos", items.get(0).get(secondaryAttributeName).s());
+    }
+
+    @Test
+    public void queryItemsWithKeyConditionsAndFilterExpression() {
+
+        putItem(retrieveValue, "uno", "5");
+        putItem(retrieveValue, "dos", "15");
+
+        Exchange exchange = template.send("direct:start", e -> {
+            e.getIn().setHeader(Ddb2Constants.OPERATION, Ddb2Operations.Query);
+            e.getIn().setHeader(Ddb2Constants.CONSISTENT_READ, true);
+            e.getIn().setHeader(Ddb2Constants.KEY_CONDITIONS, Map.of(attributeName, Condition.builder()
+                    .comparisonOperator(ComparisonOperator.EQ)
+                    .attributeValueList(AttributeValue.fromS(retrieveValue))
+                    .build()));
+            e.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION, "amount > :min");
+            e.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION_ATTRIBUTE_VALUES, Map.of(":min", AttributeValue.fromN("10")));
+        });
+
+        assertNull(exchange.getException());
+        List<Map<String, AttributeValue>> items = exchange.getIn().getHeader(Ddb2Constants.ITEMS, List.class);
+        assertEquals(1, items.size());
+        assertEquals("dos", items.get(0).get(secondaryAttributeName).s());
+    }
+
+    @Test
     public void queryItemsWithFilterExpression() {
 
         putItem(retrieveValue, "uno");
@@ -215,9 +287,16 @@ public class AWS2QueryRuleIT extends Aws2DDBBase {
     }
 
     private void putItem(String value1, String value2) {
+        putItem(value1, value2, null);
+    }
+
+    private void putItem(String value1, String value2, String amount) {
         final Map<String, AttributeValue> attributeMap = new HashMap<>();
         attributeMap.put(attributeName, AttributeValue.builder().s(value1).build());
         attributeMap.put(secondaryAttributeName, AttributeValue.builder().s(value2).build());
+        if (amount != null) {
+            attributeMap.put("amount", AttributeValue.fromN(amount));
+        }
 
         Exchange ex = template.send("direct:start", e -> {
             e.getIn().setHeader(Ddb2Constants.OPERATION, Ddb2Operations.PutItem);

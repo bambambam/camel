@@ -151,13 +151,12 @@ public interface Ddb2Constants {
     // Added from DynamoDB v1 to v2
     /**
      * The conditions on the key attributes that select the items that Query reads, as a map of attribute name to
-     * Condition (the legacy KeyConditions parameter). Query requires a condition on the partition key. DynamoDB rejects
-     * it in a request that also has an expression, such as CamelAwsDdbFilterExpression or CamelAwsDdbProjectExpression.
+     * Condition (the legacy KeyConditions parameter). Query requires a condition on the partition key. It is not used
+     * when CamelAwsDdbKeyConditionExpression is set.
      */
     @Metadata(description = "The conditions on the key attributes that select the items that Query reads, as a map of "
                             + "attribute name to Condition (the legacy KeyConditions parameter). Query requires a condition on "
-                            + "the partition key. DynamoDB rejects it in a request that also has an expression, such as "
-                            + "CamelAwsDdbFilterExpression or CamelAwsDdbProjectExpression.",
+                            + "the partition key. It is not used when CamelAwsDdbKeyConditionExpression is set.",
               javaType = "Map<String, software.amazon.awssdk.services.dynamodb.model.Condition>")
     String KEY_CONDITIONS = "CamelAwsDdbKeyConditions";
     /**
@@ -389,21 +388,22 @@ public interface Ddb2Constants {
               javaType = "String")
     String TRANSACT_CLIENT_REQUEST_TOKEN = "CamelAwsDdbTransactClientRequestToken";
     /**
-     * The capacity that TransactWriteItems consumed. It is always an empty list, as the request does not ask DynamoDB
-     * for it (ReturnConsumedCapacity).
+     * The capacity that TransactWriteItems consumed: a ConsumedCapacity for each table, with its total Capacity Units.
      */
     @Metadata(label = "TransactWriteItems",
-              description = "The capacity that TransactWriteItems consumed. It is always an empty list, as the request does "
-                            + "not ask DynamoDB for it (ReturnConsumedCapacity).",
+              description = "The capacity that TransactWriteItems consumed: a ConsumedCapacity for each table, with its "
+                            + "total Capacity Units.",
               javaType = "java.util.List<software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity>")
     String TRANSACT_WRITE_CONSUMED_CAPACITY = "CamelAwsDdbTransactWriteConsumedCapacity";
     /**
-     * The item collection metrics of TransactWriteItems. It is always an empty map, as the request does not ask
-     * DynamoDB for them (ReturnItemCollectionMetrics).
+     * The item collection metrics of TransactWriteItems: a map of table name to the ItemCollectionMetrics of the item
+     * collections that it changed, with their estimated size. Only a table with a local secondary index has them, so it
+     * is empty for other tables.
      */
     @Metadata(label = "TransactWriteItems",
-              description = "The item collection metrics of TransactWriteItems. It is always an empty map, as the request "
-                            + "does not ask DynamoDB for them (ReturnItemCollectionMetrics).",
+              description = "The item collection metrics of TransactWriteItems: a map of table name to the "
+                            + "ItemCollectionMetrics of the item collections that it changed, with their estimated size. Only "
+                            + "a table with a local secondary index has them, so it is empty for other tables.",
               javaType = "java.util.Map<String, java.util.List<software.amazon.awssdk.services.dynamodb.model.ItemCollectionMetrics>>")
     String TRANSACT_WRITE_ITEM_COLLECTION_METRICS = "CamelAwsDdbTransactWriteItemCollectionMetrics";
     /**
@@ -440,43 +440,59 @@ public interface Ddb2Constants {
     String BATCH_WRITE_UNPROCESSED_ITEMS = "CamelAwsDdbBatchWriteUnprocessedItems";
     /**
      * The filter expression (FilterExpression) that the items that Query or Scan reads must meet to be returned.
-     * DynamoDB rejects it in a request that also has a legacy parameter, such as the CamelAwsDdbKeyConditions of Query
-     * or CamelAwsDdbScanFilter.
+     * DynamoDB rejects it in a request that also has the legacy parameter of CamelAwsDdbScanFilter or
+     * CamelAwsDdbAttributeNames.
      */
     @Metadata(label = "Query Scan",
               description = "The filter expression (FilterExpression) that the items that Query or Scan reads must meet to "
-                            + "be returned. DynamoDB rejects it in a request that also has a legacy parameter, such as the "
-                            + "CamelAwsDdbKeyConditions of Query or CamelAwsDdbScanFilter.",
+                            + "be returned. DynamoDB rejects it in a request that also has the legacy parameter of "
+                            + "CamelAwsDdbScanFilter or CamelAwsDdbAttributeNames.",
               javaType = "String")
     String FILTER_EXPRESSION = "CamelAwsDdbFilterExpression";
     /**
-     * The attribute names of the placeholders (#name) in the filter and projection expressions of Query or Scan, as a
-     * map of placeholder to attribute name (ExpressionAttributeNames).
+     * The attribute names of the placeholders (#name) in the key condition, filter and projection expressions of Query
+     * or Scan, as a map of placeholder to attribute name (ExpressionAttributeNames).
      */
     @Metadata(label = "Query Scan",
-              description = "The attribute names of the placeholders (#name) in the filter and projection expressions of "
-                            + "Query or Scan, as a map of placeholder to attribute name (ExpressionAttributeNames).",
+              description = "The attribute names of the placeholders (#name) in the key condition, filter and projection "
+                            + "expressions of Query or Scan, as a map of placeholder to attribute name "
+                            + "(ExpressionAttributeNames).",
               javaType = "Map<String, String>")
     String FILTER_EXPRESSION_ATTRIBUTE_NAMES = "CamelAwsDdbFilterExpressionAttributeNames";
     /**
-     * The values of the placeholders (:value) in the filter expression of Query or Scan, as a map of placeholder to
-     * AttributeValue (ExpressionAttributeValues).
+     * The values of the placeholders (:value) in the key condition and filter expressions of Query or Scan, as a map of
+     * placeholder to AttributeValue (ExpressionAttributeValues).
      */
     @Metadata(label = "Query Scan",
-              description = "The values of the placeholders (:value) in the filter expression of Query or Scan, as a map of "
-                            + "placeholder to AttributeValue (ExpressionAttributeValues).",
+              description = "The values of the placeholders (:value) in the key condition and filter expressions of Query "
+                            + "or Scan, as a map of placeholder to AttributeValue (ExpressionAttributeValues).",
               javaType = "Map<String, software.amazon.awssdk.services.dynamodb.model.AttributeValue>")
     String FILTER_EXPRESSION_ATTRIBUTE_VALUES = "CamelAwsDdbFilterExpressionAttributeValues";
     /**
      * The projection expression (ProjectionExpression) of Query or Scan: the attributes to read, separated by commas.
-     * If not set, all attributes are read. DynamoDB rejects it in a request that also has a legacy parameter, such as
-     * CamelAwsDdbAttributeNames or the CamelAwsDdbKeyConditions of Query.
+     * If not set, all attributes are read. DynamoDB rejects it in a request that also has the legacy parameter of
+     * CamelAwsDdbAttributeNames or CamelAwsDdbScanFilter.
      */
     @Metadata(label = "Query Scan",
               description = "The projection expression (ProjectionExpression) of Query or Scan: the attributes to read, "
                             + "separated by commas. If not set, all attributes are read. DynamoDB rejects it in a request that "
-                            + "also has a legacy parameter, such as CamelAwsDdbAttributeNames or the CamelAwsDdbKeyConditions "
-                            + "of Query.",
+                            + "also has the legacy parameter of CamelAwsDdbAttributeNames or CamelAwsDdbScanFilter.",
               javaType = "String")
     String PROJECT_EXPRESSION = "CamelAwsDdbProjectExpression";
+    /**
+     * The key condition expression (KeyConditionExpression) that selects the items that Query reads, such as customer =
+     * :customer. It must have a condition on the partition key, and can have one on the sort key. The values and names
+     * of its placeholders are in CamelAwsDdbFilterExpressionAttributeValues and
+     * CamelAwsDdbFilterExpressionAttributeNames. It replaces CamelAwsDdbKeyConditions. DynamoDB rejects it in a request
+     * that also has the legacy parameter of CamelAwsDdbAttributeNames: use CamelAwsDdbProjectExpression instead.
+     */
+    @Metadata(label = "Query",
+              description = "The key condition expression (KeyConditionExpression) that selects the items that Query reads, "
+                            + "such as customer = :customer. It must have a condition on the partition key, and can have one on "
+                            + "the sort key. The values and names of its placeholders are in "
+                            + "CamelAwsDdbFilterExpressionAttributeValues and CamelAwsDdbFilterExpressionAttributeNames. It "
+                            + "replaces CamelAwsDdbKeyConditions. DynamoDB rejects it in a request that also has the legacy "
+                            + "parameter of CamelAwsDdbAttributeNames: use CamelAwsDdbProjectExpression instead.",
+              javaType = "String")
+    String KEY_CONDITION_EXPRESSION = "CamelAwsDdbKeyConditionExpression";
 }

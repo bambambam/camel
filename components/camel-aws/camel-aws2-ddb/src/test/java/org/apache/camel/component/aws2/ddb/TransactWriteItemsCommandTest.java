@@ -27,8 +27,13 @@ import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity;
+import software.amazon.awssdk.services.dynamodb.model.ItemCollectionMetrics;
 import software.amazon.awssdk.services.dynamodb.model.Put;
+import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
+import software.amazon.awssdk.services.dynamodb.model.ReturnItemCollectionMetrics;
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem;
+import software.amazon.awssdk.services.dynamodb.model.TransactWriteItemsResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -83,5 +88,40 @@ public class TransactWriteItemsCommandTest {
 
         assertNotNull(ddbClient.transactWriteItemsRequest);
         assertEquals("idempotency-token-123", ddbClient.transactWriteItemsRequest.clientRequestToken());
+    }
+
+    @Test
+    public void executeAsksForConsumedCapacityAndItemCollectionMetrics() {
+        command.execute();
+
+        assertEquals(ReturnConsumedCapacity.TOTAL, ddbClient.transactWriteItemsRequest.returnConsumedCapacity());
+        assertEquals(ReturnItemCollectionMetrics.SIZE, ddbClient.transactWriteItemsRequest.returnItemCollectionMetrics());
+    }
+
+    @Test
+    public void executeSetsConsumedCapacityAndItemCollectionMetrics() {
+        List<ConsumedCapacity> capacity
+                = List.of(ConsumedCapacity.builder().tableName("DOMAIN1").capacityUnits(2.0).build());
+        Map<String, List<ItemCollectionMetrics>> metrics = Map.of("DOMAIN1", List.of(ItemCollectionMetrics.builder()
+                .itemCollectionKey(Map.of("key", AttributeValue.fromS("val1"))).sizeEstimateRangeGB(0.0, 1.0).build()));
+        ddbClient.transactWriteItemsResponse
+                = TransactWriteItemsResponse.builder().consumedCapacity(capacity).itemCollectionMetrics(metrics).build();
+
+        command.execute();
+
+        assertEquals(capacity, exchange.getIn().getHeader(Ddb2Constants.TRANSACT_WRITE_CONSUMED_CAPACITY));
+        assertEquals(metrics, exchange.getIn().getHeader(Ddb2Constants.TRANSACT_WRITE_ITEM_COLLECTION_METRICS));
+    }
+
+    @Test
+    public void executeClearsTheResultHeadersOfAnEarlierCall() {
+        // DynamoDB has item collection metrics only for a table with a local secondary index
+        exchange.getIn().setHeader(Ddb2Constants.TRANSACT_WRITE_CONSUMED_CAPACITY, List.of("earlier"));
+        exchange.getIn().setHeader(Ddb2Constants.TRANSACT_WRITE_ITEM_COLLECTION_METRICS, Map.of("earlier", List.of()));
+
+        command.execute();
+
+        assertEquals(List.of(), exchange.getIn().getHeader(Ddb2Constants.TRANSACT_WRITE_CONSUMED_CAPACITY));
+        assertEquals(Map.of(), exchange.getIn().getHeader(Ddb2Constants.TRANSACT_WRITE_ITEM_COLLECTION_METRICS));
     }
 }

@@ -18,6 +18,7 @@ package org.apache.camel.component.aws2.ddb.localstack;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.camel.EndpointInject;
@@ -29,11 +30,14 @@ import org.apache.camel.component.aws2.ddb.Ddb2Constants;
 import org.apache.camel.component.aws2.ddb.Ddb2Operations;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.KeyType;
 import software.amazon.awssdk.services.dynamodb.model.Put;
 import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType;
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class AWS2TransactWriteItemsRuleIT extends Aws2DDBBase {
@@ -68,6 +72,10 @@ public class AWS2TransactWriteItemsRuleIT extends Aws2DDBBase {
         });
 
         assertNull(result.getException());
+        List<ConsumedCapacity> capacity
+                = result.getIn().getHeader(Ddb2Constants.TRANSACT_WRITE_CONSUMED_CAPACITY, List.class);
+        assertFalse(capacity.isEmpty());
+        assertEquals(tableName, capacity.get(0).tableName());
     }
 
     @Override

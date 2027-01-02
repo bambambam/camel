@@ -23,6 +23,8 @@ import java.util.Map;
 import org.apache.camel.Exchange;
 import org.apache.camel.util.ObjectHelper;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
+import software.amazon.awssdk.services.dynamodb.model.ReturnItemCollectionMetrics;
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem;
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItemsRequest;
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItemsResponse;
@@ -36,7 +38,9 @@ public class TransactWriteItemsCommand extends AbstractDdbCommand {
     @Override
     public void execute() {
         TransactWriteItemsRequest.Builder builder = TransactWriteItemsRequest.builder()
-                .transactItems(determineTransactWriteItems());
+                .transactItems(determineTransactWriteItems())
+                .returnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
+                .returnItemCollectionMetrics(ReturnItemCollectionMetrics.SIZE);
 
         String clientRequestToken = exchange.getIn().getHeader(Ddb2Constants.TRANSACT_CLIENT_REQUEST_TOKEN, String.class);
         if (ObjectHelper.isNotEmpty(clientRequestToken)) {
@@ -46,12 +50,9 @@ public class TransactWriteItemsCommand extends AbstractDdbCommand {
         TransactWriteItemsResponse result = ddbClient.transactWriteItems(builder.build());
 
         Map<Object, Object> tmp = new HashMap<>();
-        if (result.consumedCapacity() != null) {
-            tmp.put(Ddb2Constants.TRANSACT_WRITE_CONSUMED_CAPACITY, result.consumedCapacity());
-        }
-        if (result.itemCollectionMetrics() != null) {
-            tmp.put(Ddb2Constants.TRANSACT_WRITE_ITEM_COLLECTION_METRICS, result.itemCollectionMetrics());
-        }
+        // never null: the SDK gives an empty collection when DynamoDB did not return them
+        tmp.put(Ddb2Constants.TRANSACT_WRITE_CONSUMED_CAPACITY, result.consumedCapacity());
+        tmp.put(Ddb2Constants.TRANSACT_WRITE_ITEM_COLLECTION_METRICS, result.itemCollectionMetrics());
         addToResults(tmp);
     }
 

@@ -33,6 +33,8 @@ import software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity;
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class QueryCommandTest {
 
@@ -90,5 +92,66 @@ public class QueryCommandTest {
         command.execute();
 
         assertEquals(ReturnConsumedCapacity.TOTAL, ddbClient.queryRequest.returnConsumedCapacity());
+    }
+
+    @Test
+    public void executeWithKeyConditions() {
+        Map<String, Condition> keyConditions = keyConditions();
+        exchange.getIn().setHeader(Ddb2Constants.KEY_CONDITIONS, keyConditions);
+
+        command.execute();
+
+        assertEquals(keyConditions, ddbClient.queryRequest.keyConditions());
+        assertNull(ddbClient.queryRequest.keyConditionExpression());
+    }
+
+    @Test
+    public void executeWithKeyConditionExpression() {
+        Map<String, String> names = Map.of("#c", "customer");
+        Map<String, AttributeValue> values = Map.of(":c", AttributeValue.fromS("Anna"), ":min", AttributeValue.fromN("10"));
+        exchange.getIn().setHeader(Ddb2Constants.KEY_CONDITION_EXPRESSION, "#c = :c");
+        exchange.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION, "total > :min");
+        exchange.getIn().setHeader(Ddb2Constants.PROJECT_EXPRESSION, "id, total");
+        exchange.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION_ATTRIBUTE_NAMES, names);
+        exchange.getIn().setHeader(Ddb2Constants.FILTER_EXPRESSION_ATTRIBUTE_VALUES, values);
+
+        command.execute();
+
+        assertEquals("#c = :c", ddbClient.queryRequest.keyConditionExpression());
+        assertEquals("total > :min", ddbClient.queryRequest.filterExpression());
+        assertEquals("id, total", ddbClient.queryRequest.projectionExpression());
+        assertEquals(names, ddbClient.queryRequest.expressionAttributeNames());
+        assertEquals(values, ddbClient.queryRequest.expressionAttributeValues());
+        // DynamoDB rejects these legacy parameters next to a key condition expression
+        assertFalse(ddbClient.queryRequest.hasKeyConditions());
+        assertFalse(ddbClient.queryRequest.hasAttributesToGet());
+    }
+
+    @Test
+    public void keyConditionExpressionReplacesKeyConditions() {
+        exchange.getIn().setHeader(Ddb2Constants.KEY_CONDITIONS, keyConditions());
+        exchange.getIn().setHeader(Ddb2Constants.KEY_CONDITION_EXPRESSION, "customer = :c");
+
+        command.execute();
+
+        assertEquals("customer = :c", ddbClient.queryRequest.keyConditionExpression());
+        assertFalse(ddbClient.queryRequest.hasKeyConditions());
+    }
+
+    @Test
+    public void emptyKeyConditionExpressionKeepsKeyConditions() {
+        Map<String, Condition> keyConditions = keyConditions();
+        exchange.getIn().setHeader(Ddb2Constants.KEY_CONDITIONS, keyConditions);
+        exchange.getIn().setHeader(Ddb2Constants.KEY_CONDITION_EXPRESSION, "");
+
+        command.execute();
+
+        assertEquals(keyConditions, ddbClient.queryRequest.keyConditions());
+        assertNull(ddbClient.queryRequest.keyConditionExpression());
+    }
+
+    private static Map<String, Condition> keyConditions() {
+        return Map.of("customer", Condition.builder().comparisonOperator(ComparisonOperator.EQ)
+                .attributeValueList(AttributeValue.fromS("Anna")).build());
     }
 }

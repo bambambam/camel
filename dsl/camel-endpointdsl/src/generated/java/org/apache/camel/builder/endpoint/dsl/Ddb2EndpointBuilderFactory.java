@@ -1024,8 +1024,7 @@ public interface Ddb2EndpointBuilderFactory {
          * The conditions on the key attributes that select the items that Query
          * reads, as a map of attribute name to Condition (the legacy
          * KeyConditions parameter). Query requires a condition on the partition
-         * key. DynamoDB rejects it in a request that also has an expression,
-         * such as CamelAwsDdbFilterExpression or CamelAwsDdbProjectExpression.
+         * key. It is not used when CamelAwsDdbKeyConditionExpression is set.
          * 
          * The option is a: {@code Map<String,
          * software.amazon.awssdk.services.dynamodb.model.Condition>} type.
@@ -1415,9 +1414,8 @@ public interface Ddb2EndpointBuilderFactory {
             return "CamelAwsDdbTransactClientRequestToken";
         }
         /**
-         * The capacity that TransactWriteItems consumed. It is always an empty
-         * list, as the request does not ask DynamoDB for it
-         * (ReturnConsumedCapacity).
+         * The capacity that TransactWriteItems consumed: a ConsumedCapacity for
+         * each table, with its total Capacity Units.
          * 
          * The option is a: {@code
          * java.util.List<software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity>} type.
@@ -1431,9 +1429,10 @@ public interface Ddb2EndpointBuilderFactory {
             return "CamelAwsDdbTransactWriteConsumedCapacity";
         }
         /**
-         * The item collection metrics of TransactWriteItems. It is always an
-         * empty map, as the request does not ask DynamoDB for them
-         * (ReturnItemCollectionMetrics).
+         * The item collection metrics of TransactWriteItems: a map of table
+         * name to the ItemCollectionMetrics of the item collections that it
+         * changed, with their estimated size. Only a table with a local
+         * secondary index has them, so it is empty for other tables.
          * 
          * The option is a: {@code java.util.Map<String,
          * java.util.List<software.amazon.awssdk.services.dynamodb.model.ItemCollectionMetrics>>} type.
@@ -1506,8 +1505,8 @@ public interface Ddb2EndpointBuilderFactory {
         /**
          * The filter expression (FilterExpression) that the items that Query or
          * Scan reads must meet to be returned. DynamoDB rejects it in a request
-         * that also has a legacy parameter, such as the
-         * CamelAwsDdbKeyConditions of Query or CamelAwsDdbScanFilter.
+         * that also has the legacy parameter of CamelAwsDdbScanFilter or
+         * CamelAwsDdbAttributeNames.
          * 
          * The option is a: {@code String} type.
          * 
@@ -1519,9 +1518,9 @@ public interface Ddb2EndpointBuilderFactory {
             return "CamelAwsDdbFilterExpression";
         }
         /**
-         * The attribute names of the placeholders (#name) in the filter and
-         * projection expressions of Query or Scan, as a map of placeholder to
-         * attribute name (ExpressionAttributeNames).
+         * The attribute names of the placeholders (#name) in the key condition,
+         * filter and projection expressions of Query or Scan, as a map of
+         * placeholder to attribute name (ExpressionAttributeNames).
          * 
          * The option is a: {@code Map<String, String>} type.
          * 
@@ -1534,9 +1533,9 @@ public interface Ddb2EndpointBuilderFactory {
             return "CamelAwsDdbFilterExpressionAttributeNames";
         }
         /**
-         * The values of the placeholders (:value) in the filter expression of
-         * Query or Scan, as a map of placeholder to AttributeValue
-         * (ExpressionAttributeValues).
+         * The values of the placeholders (:value) in the key condition and
+         * filter expressions of Query or Scan, as a map of placeholder to
+         * AttributeValue (ExpressionAttributeValues).
          * 
          * The option is a: {@code Map<String,
          * software.amazon.awssdk.services.dynamodb.model.AttributeValue>} type.
@@ -1552,9 +1551,9 @@ public interface Ddb2EndpointBuilderFactory {
         /**
          * The projection expression (ProjectionExpression) of Query or Scan:
          * the attributes to read, separated by commas. If not set, all
-         * attributes are read. DynamoDB rejects it in a request that also has a
-         * legacy parameter, such as CamelAwsDdbAttributeNames or the
-         * CamelAwsDdbKeyConditions of Query.
+         * attributes are read. DynamoDB rejects it in a request that also has
+         * the legacy parameter of CamelAwsDdbAttributeNames or
+         * CamelAwsDdbScanFilter.
          * 
          * The option is a: {@code String} type.
          * 
@@ -1564,6 +1563,26 @@ public interface Ddb2EndpointBuilderFactory {
          */
         public String awsDdbProjectExpression() {
             return "CamelAwsDdbProjectExpression";
+        }
+        /**
+         * The key condition expression (KeyConditionExpression) that selects
+         * the items that Query reads, such as customer = :customer. It must
+         * have a condition on the partition key, and can have one on the sort
+         * key. The values and names of its placeholders are in
+         * CamelAwsDdbFilterExpressionAttributeValues and
+         * CamelAwsDdbFilterExpressionAttributeNames. It replaces
+         * CamelAwsDdbKeyConditions. DynamoDB rejects it in a request that also
+         * has the legacy parameter of CamelAwsDdbAttributeNames: use
+         * CamelAwsDdbProjectExpression instead.
+         * 
+         * The option is a: {@code String} type.
+         * 
+         * Group: Query
+         * 
+         * @return the name of the header {@code AwsDdbKeyConditionExpression}.
+         */
+        public String awsDdbKeyConditionExpression() {
+            return "CamelAwsDdbKeyConditionExpression";
         }
     }
     static Ddb2EndpointBuilder endpointBuilder(String componentName, String path) {

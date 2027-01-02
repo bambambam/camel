@@ -263,21 +263,19 @@ So the same field can be a set in one item and a list in another, as `["a", "b"]
 
 The body can be a text, bytes, a file, a stream or a Jackson `JsonNode`. For a Java object, use `marshal().json()` first. When you set the operation with the header `CamelAwsDdbOperation` and not with the option, the transformer knows only `PutItem`, `UpdateItem` and `DeleteItem`.
 
-[summary="Query by partition key with CamelAwsDdbKeyConditions or Scan; results in CamelAwsDdbItems; 1 MB pages with CamelAwsDdbIsTruncated and CamelAwsDdbStartKey; filters; indexes",summary-hash=6d5534e2]
+[summary="Query by partition key with CamelAwsDdbKeyConditionExpression or Scan; results in CamelAwsDdbItems; 1 MB pages with CamelAwsDdbIsTruncated and CamelAwsDdbStartKey; filters; indexes",summary-hash=0c82391d]
 == Read Many Items
 
 `Query` reads all items with the same partition key, of the table or of an index. `Scan` reads the whole table, which costs more with each item. This route finds the orders of a customer, with an index that has `customer` as its key:
 
-._Java-only: the condition is an object of the AWS library_
+._Java-only: the value is an object of the AWS library_
 [source,java]
 ----
 from("direct:ordersOfCustomer")
-    .process(e -> e.getMessage().setHeader("CamelAwsDdbKeyConditions",
-        Map.of("customer", Condition.builder()
-            .comparisonOperator(ComparisonOperator.EQ)
-            .attributeValueList(AttributeValue.fromS(
-                e.getMessage().getHeader("customer", String.class)))
-            .build())))
+    .setHeader("CamelAwsDdbKeyConditionExpression", constant("customer = :customer"))
+    .process(e -> e.getMessage().setHeader("CamelAwsDdbFilterExpressionAttributeValues",
+        Map.of(":customer", AttributeValue.fromS(
+            e.getMessage().getHeader("customer", String.class)))))
     .setHeader("CamelAwsDdbIndexName", constant("by-customer"))
     .to("aws2-ddb:orders?operation=Query")
     .split(header("CamelAwsDdbItems"))
@@ -285,14 +283,16 @@ from("direct:ordersOfCustomer")
     .end();
 ----
 
-The items are in the header `CamelAwsDdbItems`. More headers say what to read:
+The items are in the header `CamelAwsDdbItems`. The header `CamelAwsDdbFilterExpressionAttributeValues` has the values for all expressions of the call, also for the key condition. When the name of an attribute is a reserved word of DynamoDB, such as `name`, write `#n` in the expression, and put `#n` with the name into the map `CamelAwsDdbFilterExpressionAttributeNames`.
+
+More headers say what to read:
 
 [cols="2,3",options="header"]
 |===
 | Header | What it does
 
 | `CamelAwsDdbFilterExpression`
-| Returns only some of the items, such as `total > :min`. The value of `:min` is in the map `CamelAwsDdbFilterExpressionAttributeValues`. You still pay for all items that were read
+| Returns only some of the items, such as `total > :min`. Put the value of `:min` into the same map of values. You still pay for all items that were read
 
 | `CamelAwsDdbProjectExpression`
 | Returns only these attributes, such as `id, total`
@@ -303,6 +303,8 @@ The items are in the header `CamelAwsDdbItems`. More headers say what to read:
 | `CamelAwsDdbLimit`
 | How many items to read at most
 |===
+
+NOTE: The older header `CamelAwsDdbKeyConditions`, a map of `Condition` objects, still works for `Query`. It is not used when `CamelAwsDdbKeyConditionExpression` is set.
 
 *DynamoDB stops after 1 MB.* Then the header `CamelAwsDdbIsTruncated` is `true`. To get the next page, copy `CamelAwsDdbLastEvaluatedKey` to `CamelAwsDdbStartKey`, and call it again, such as in a xref:eips:loop-eip.adoc[Loop].
 
@@ -332,7 +334,7 @@ WARNING: Always use `?` and the parameters for values that come from a message. 
 
 When there are more items, the header `CamelAwsDdbNextToken` is set. With the header still there, the next call reads the next page. So remove it before you run another statement.
 
-[summary="Table of all operations with the headers they read and set: batch, transactions, PartiQL, DescribeTable, UpdateTable, DeleteTable; batches can leave items undone",summary-hash=9b5a93c4]
+[summary="Table of all operations with the headers they read and set: batch, transactions, PartiQL, DescribeTable, UpdateTable, DeleteTable; batches can leave items undone",summary-hash=37f20893]
 == [[_supported_producer_operations]]All Operations
 
 [cols="2,3,3",options="header"]
@@ -352,7 +354,7 @@ When there are more items, the header `CamelAwsDdbNextToken` is set. With the he
 | `CamelAwsDdbAttributes`
 
 | `Query`
-| `CamelAwsDdbKeyConditions`
+| `CamelAwsDdbKeyConditionExpression`, or `CamelAwsDdbKeyConditions`
 | `CamelAwsDdbItems`, `CamelAwsDdbCount`
 
 | `Scan`
@@ -369,7 +371,7 @@ When there are more items, the header `CamelAwsDdbNextToken` is set. With the he
 
 | `TransactWriteItems`
 | `CamelAwsDdbTransactWriteItems`
-|
+| `CamelAwsDdbTransactWriteConsumedCapacity`, and `CamelAwsDdbTransactWriteItemCollectionMetrics` for tables with a local secondary index
 
 | `TransactGetItems`
 | `CamelAwsDdbTransactGetItems`

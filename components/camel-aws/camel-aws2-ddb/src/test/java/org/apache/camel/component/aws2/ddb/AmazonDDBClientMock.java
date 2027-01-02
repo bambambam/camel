@@ -86,6 +86,7 @@ public class AmazonDDBClientMock implements DynamoDbClient {
     ExecuteStatementRequest executeStatementRequest;
     BatchExecuteStatementRequest batchExecuteStatementRequest;
     TransactWriteItemsRequest transactWriteItemsRequest;
+    TransactWriteItemsResponse transactWriteItemsResponse = TransactWriteItemsResponse.builder().build();
     TransactGetItemsRequest transactGetItemsRequest;
 
     public AmazonDDBClientMock() {
@@ -249,7 +250,7 @@ public class AmazonDDBClientMock implements DynamoDbClient {
     @Override
     public TransactWriteItemsResponse transactWriteItems(TransactWriteItemsRequest transactWriteItemsRequest) {
         this.transactWriteItemsRequest = transactWriteItemsRequest;
-        return TransactWriteItemsResponse.builder().build();
+        return transactWriteItemsResponse;
     }
 
     @Override

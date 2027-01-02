@@ -39,11 +39,18 @@ public class QueryCommand extends AbstractDdbCommand {
         QueryRequest.Builder query = QueryRequest.builder()
                 .tableName(determineTableName())
                 .consistentRead(determineConsistentRead())
-                .keyConditions(determineKeyConditions())
                 .exclusiveStartKey(determineExclusiveStartKey())
                 .limit(determineLimit())
                 .scanIndexForward(determineScanIndexForward())
                 .returnConsumedCapacity(ReturnConsumedCapacity.TOTAL);
+
+        // DynamoDB rejects a request that has both the key condition expression and the legacy key conditions
+        String keyConditionExpression = determineKeyConditionExpression();
+        if (ObjectHelper.isNotEmpty(keyConditionExpression)) {
+            query.keyConditionExpression(keyConditionExpression);
+        } else {
+            query.keyConditions(determineKeyConditions());
+        }
 
         // Check if we have set an Index Name
         String indexName = determineIndexName();
@@ -86,6 +93,10 @@ public class QueryCommand extends AbstractDdbCommand {
 
     private Boolean determineScanIndexForward() {
         return exchange.getIn().getHeader(Ddb2Constants.SCAN_INDEX_FORWARD, Boolean.class);
+    }
+
+    private String determineKeyConditionExpression() {
+        return exchange.getIn().getHeader(Ddb2Constants.KEY_CONDITION_EXPRESSION, String.class);
     }
 
     @SuppressWarnings("unchecked")
