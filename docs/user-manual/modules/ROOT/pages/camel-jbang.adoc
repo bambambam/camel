@@ -97,7 +97,7 @@ camel run hello.yaml --dev
 
 The xref:camel-jbang-getting-started.adoc[Getting Started] page takes it from there.
 
-[summary="Table of the most used commands: camel init, run --dev, run --example, ps, log, get route, cmd send, trace, stop, tui, doc, export",summary-hash=85dcb0e8]
+[summary="Table of the most used commands: camel init, run --dev, run --example, ps, log, get route, cmd send, trace, stop, tui, doc, export",summary-hash=a6a9900a]
 == Cheat sheet
 
 The commands you use most:
@@ -125,10 +125,10 @@ The commands you use most:
 | Shows the routes of the running integrations, with their status and statistics.
 
 | `camel cmd send hello --body=Hi`
-| Sends a message to an integration.
+| Sends a message to an integration. Its route must start with an endpoint that can receive one, such as `direct` or `seda`, and not a timer.
 
-| `camel trace hello`
-| Shows the messages as they go through the routes.
+| `camel trace hello --action=start`
+| Starts to trace the messages. Then `camel trace hello --action=dump` shows them as they go through the routes.
 
 | `camel stop hello`
 | Stops an integration.

@@ -3,7 +3,7 @@
 
 With these components, a route can ask a model, let a model call your routes, and search your own texts by their meaning. The xref:ai-llm-integration-guide.adoc[LLM Integration Guide] shows the steps with examples. This page helps you to choose.
 
-[summary="Which component talks to OpenAI, Ollama, Anthropic, Gemini, Bedrock, watsonx.ai or Spring AI models",summary-hash=e894e39a]
+[summary="Which component talks to OpenAI, Ollama, Anthropic, Gemini, Bedrock, watsonx.ai or Spring AI models",summary-hash=dacbc449]
 == [[_getting_started_with_llms]][[_choosing_the_right_ai_component]]Ask a Model
 
 [cols="3,4",options="header"]
@@ -20,7 +20,7 @@ With these components, a route can ask a model, let a model call your routes, an
 | xref:spring-ai-chat-component.adoc[Spring AI Chat]
 
 | Amazon Bedrock
-| xref:aws-bedrock-component.adoc[AWS Bedrock]
+| xref:aws-bedrock-component.adoc[AWS Bedrock] for models, and xref:aws-bedrock-agent-runtime-component.adoc[AWS Bedrock Agent Runtime] for the agents, flows and knowledge bases you have there
 
 | Google Cloud
 | xref:google-vertexai-component.adoc[Google Vertex AI]
@@ -34,7 +34,7 @@ With these components, a route can ask a model, let a model call your routes, an
 
 TIP: When more than one fits, begin with OpenAI. Many providers have an address with the same API, so you can change the model later.
 
-[summary="Tools, MCP server, A2A agents, guardrails, traces: ai-tool, mcp-server, a2a, ai-guardrail, ai-observability",summary-hash=64d52771]
+[summary="Tools, MCP server, A2A agents, guardrails, prompt injection, traces: ai-tool, mcp-server, a2a, ai-guardrail, semantic-wolf-defender, ai-observability",summary-hash=39739cc6]
 == Let a Model Use Camel
 
 [cols="3,4",options="header"]
@@ -51,13 +51,13 @@ TIP: When more than one fits, begin with OpenAI. Many providers have an address 
 | xref:a2a-component.adoc[A2A]
 
 | Check what goes to the model, and what comes back
-| xref:ai-guardrail-component.adoc[AI Guardrail]
+| xref:ai-guardrail-component.adoc[AI Guardrail]. To find prompt injection with a model on your own machine, use xref:others:semantic-wolf-defender.adoc[Semantic Wolf Defender]
 
 | See the calls, tokens and costs
 | xref:others:ai-observability.adoc[AI Observability]
 |===
 
-[summary="Read files with Docling, store and search vectors: LangChain4j ingest, Spring AI vector store, pgvector, Qdrant, Pinecone, Milvus, Weaviate, Neo4j",summary-hash=eb79271f]
+[summary="Read files with Docling, store and search vectors: LangChain4j ingest, Spring AI vector store, pgvector, Qdrant, Pinecone, Milvus, Weaviate, Neo4j, S3 Vectors, Bedrock knowledge bases, Watson Discovery",summary-hash=24cc5bc6]
 == Search Your Own Texts
 
 [cols="3,4",options="header"]
@@ -71,14 +71,41 @@ TIP: When more than one fits, begin with OpenAI. Many providers have an address 
 | With LangChain4j: xref:langchain4j-ingest-component.adoc[Ingest] and xref:langchain4j-embeddingstore-component.adoc[Embedding Store]. With Spring AI: xref:spring-ai-vector-store-component.adoc[Vector Store]
 
 | Work with a vector database directly
-| xref:pgvector-component.adoc[PgVector], xref:qdrant-component.adoc[Qdrant], xref:pinecone-component.adoc[Pinecone], xref:milvus-component.adoc[Milvus], xref:weaviate-component.adoc[Weaviate], xref:neo4j-component.adoc[Neo4j]
+| xref:pgvector-component.adoc[PgVector], xref:qdrant-component.adoc[Qdrant], xref:pinecone-component.adoc[Pinecone], xref:milvus-component.adoc[Milvus], xref:weaviate-component.adoc[Weaviate], xref:neo4j-component.adoc[Neo4j], xref:aws2-s3-vectors-component.adoc[AWS S3 Vectors]
 
 | Only compute the vectors
 | xref:openai-component.adoc[OpenAI], xref:langchain4j-embeddings-component.adoc[LangChain4j Embeddings] or xref:spring-ai-embeddings-component.adoc[Spring AI Embeddings]
 
+| Search the texts that you have in a cloud service
+| xref:aws-bedrock-agent-runtime-component.adoc[AWS Bedrock Agent Runtime] for a knowledge base, where xref:aws-bedrock-agent-component.adoc[AWS Bedrock Agent] starts the update, or xref:ibm-watson-discovery-component.adoc[IBM Watson Discovery]
+
 | Search the web
 | xref:langchain4j-web-search-component.adoc[LangChain4j Web Search]
 |===
+
+[summary="Cloud services for images, speech and text analysis from AWS, Google, IBM and Huawei, and components that make pictures",summary-hash=9a8d36da]
+== Pictures, Speech and Language
+
+These are ready services for one task. They need no prompt.
+
+[cols="3,4",options="header"]
+|===
+| You want | Use
+
+| Find objects, faces or text in a picture
+| xref:aws2-rekognition-component.adoc[AWS Rekognition], xref:google-vision-component.adoc[Google Cloud Vision] or xref:hwcloud-imagerecognition-component.adoc[Huawei Cloud Image Recognition] (no text)
+
+| Turn speech into text
+| xref:google-speech-to-text-component.adoc[Google Cloud Speech To Text] or xref:ibm-watson-speech-to-text-component.adoc[IBM Watson Speech to Text]
+
+| Turn text into speech
+| xref:aws2-polly-component.adoc[AWS Polly], xref:google-text-to-speech-component.adoc[Google Cloud Text To Speech] or xref:ibm-watson-text-to-speech-component.adoc[IBM Watson Text to Speech]
+
+| Find the language, the names or the mood in a text
+| xref:aws2-comprehend-component.adoc[AWS Comprehend]
+|===
+
+A model can also do some of this. xref:openai-component.adoc[OpenAI] turns speech into text and text into speech. xref:openai-component.adoc[OpenAI], xref:google-vertexai-component.adoc[Google Vertex AI] and xref:spring-ai-image-component.adoc[Spring AI Image] make a picture from a text.
 
 [summary="Route by meaning with the semantic language, TypeSafe AI, TensorFlow Serving, KServe, ChatScript",summary-hash=3fe8d6b5]
 == Decide and Predict
